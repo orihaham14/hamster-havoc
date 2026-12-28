@@ -182,7 +182,7 @@ function goOnline(host, code) {
   leave();
   online = { host, me: host ? 0 : 1, code, here: false, ready: false, theirs: null, epoch: 0, parts: null };
   link = new Link({ code, host, onMessage: hear, onPeer: met, onStatus: (up) => { if (online) { online.here = up; if (!up) online.ready = false; if (match) notice(); refresh(); } } });
-  link.open().catch(() => { if (online) { online.fail = 'Could not connect. Check the internet and try again.'; refresh(); } });
+  link.open().catch(() => { if (online) { online.fail = window.claude ? 'Could not connect. Here, both players must be signed in to Claude and invited to this page.' : 'Could not connect. Check the internet and try again.'; refresh(); } });
   openSetup();
 }
 const sendCfg = () => link?.send({ t: 'cfg', cfg: { map: cfg.map, size: cfg.size, time: cfg.time } });
