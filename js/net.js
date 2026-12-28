@@ -8,9 +8,10 @@ const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b
 async function roomTransport(code, on) {
   const room = window.claude?.use ? await window.claude.use('room') : null;
   if (!room) return null;
-  const r = await room.join(`g-${code.toLowerCase()}`);
-  r.on('g', (m) => { if (!m.sameTab) on(m.data); });
-  return { send: (o) => { r.emit('g', o).catch(() => {}); }, close: () => { r.leave().catch(() => {}); } };
+  // Everyone on the page shares one room, so messages are tagged with the code.
+  const g = code.toUpperCase();
+  const off = room.on('g', (m) => { if (!m.sameTab && m.data?.g === g) on(m.data.d); });
+  return { send: (d) => { room.emit('g', { g, d }).catch(() => {}); }, close: off };
 }
 
 function tabTransport(code, on) {

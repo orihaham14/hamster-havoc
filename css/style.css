@@ -14,6 +14,7 @@ button:disabled{opacity:.45;cursor:default}
 .screen{position:fixed;inset:0}
 
 #home{display:grid;grid-template-columns:1.25fr minmax(300px,380px);align-items:center;gap:24px;padding:3vh 5vw}
+#share{position:absolute;top:14px;right:18px;--claude-height:44px;--claude-background:#fff4dc;--claude-color:#2b1a14;--claude-radius:14px}
 .logo{align-self:start;padding-top:2vh}
 h1{margin:0;font:400 clamp(60px,12.5vw,168px)/.84 var(--game);color:#fff;-webkit-text-stroke:clamp(8px,1.3vw,18px) var(--ink);paint-order:stroke fill;transform:rotate(-3deg);transform-origin:left;filter:drop-shadow(0 7px 0 rgba(43,26,20,.4))}
 .logo p{margin:22px 0 0 8px;font:400 clamp(17px,2vw,26px)/1.2 var(--game);color:#fff;-webkit-text-stroke:5px var(--ink);paint-order:stroke fill}
