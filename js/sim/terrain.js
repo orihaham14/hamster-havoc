@@ -1,0 +1,104 @@
+import { dsin, dcos } from './core.js';
+
+const rings = new Map();
+function ring(r) {
+  let p = rings.get(r);
+  if (!p) {
+    p = [];
+    for (let i = 0; i < 20; i++) p.push([dcos(i * 180) * r, -dsin(i * 180) * r]);
+    rings.set(r, p);
+  }
+  return p;
+}
+
+/** A grid of solid cells, one per world pixel. */
+export class Terrain {
+  constructor(w, h) {
+    this.w = w;
+    this.h = h;
+    this.mask = new Uint8Array(w * h);
+  }
+
+  solid(x, y) {
+    x = Math.round(x);
+    y = Math.round(y);
+    return x >= 0 && y >= 0 && x < this.w && y < this.h && this.mask[y * this.w + x] !== 0;
+  }
+
+  /** True when a circle touches nothing solid. */
+  fits(x, y, r) {
+    if (this.solid(x, y)) return false;
+    for (const [ox, oy] of ring(r)) if (this.solid(x + ox, y + oy)) return false;
+    return true;
+  }
+
+  /** Unit vector pointing away from the ground around a circle. */
+  normal(x, y, r) {
+    let nx = 0;
+    let ny = 0;
+    for (const q of [r, r + 3]) {
+      for (const [ox, oy] of ring(q)) {
+        if (this.solid(x + ox, y + oy)) { nx -= ox; ny -= oy; }
+      }
+    }
+    const l = Math.sqrt(nx * nx + ny * ny);
+    return l < 0.001 ? [0, -1] : [nx / l, ny / l];
+  }
+
+  circle(cx, cy, r, v) {
+    cx = Math.round(cx);
+    cy = Math.round(cy);
+    r = Math.round(r);
+    const y0 = Math.max(0, cy - r);
+    const y1 = Math.min(this.h - 1, cy + r);
+    for (let y = y0; y <= y1; y++) {
+      const dy = y - cy;
+      const half = Math.floor(Math.sqrt(r * r - dy * dy));
+      const a = Math.max(0, cx - half);
+      const b = Math.min(this.w - 1, cx + half);
+      if (b >= a) this.mask.fill(v, y * this.w + a, y * this.w + b + 1);
+    }
+  }
+
+  rect(x, y, w, h, v = 1) {
+    x = Math.round(x);
+    y = Math.round(y);
+    const a = Math.max(0, x);
+    const b = Math.min(this.w, x + Math.round(w));
+    for (let j = Math.max(0, y); j < Math.min(this.h, y + Math.round(h)); j++) {
+      if (b > a) this.mask.fill(v, j * this.w + a, j * this.w + b);
+    }
+  }
+
+  /** A beam centred on x,y at an angle in tenths of a degree. */
+  beam(x, y, len, thick, ang, v = 1) {
+    const c = dcos(ang);
+    const s = -dsin(ang);
+    const R = Math.ceil(len / 2 + thick);
+    for (let j = -R; j <= R; j++) {
+      for (let i = -R; i <= R; i++) {
+        const u = i * c + j * s;
+        const w = -i * s + j * c;
+        if (Math.abs(u) > len / 2 || Math.abs(w) > thick / 2) continue;
+        const px = Math.round(x) + i;
+        const py = Math.round(y) + j;
+        if (px >= 0 && py >= 0 && px < this.w && py < this.h) this.mask[py * this.w + px] = v;
+      }
+    }
+  }
+
+  /** Replays one recorded change: ['c',x,y,r] a crater, ['p',x,y,ang] a plank. */
+  apply(op) {
+    if (op[0] === 'c') this.circle(op[1], op[2], op[3], 0);
+    else this.beam(op[1], op[2], PLANK_LEN, PLANK_THICK, op[3]);
+  }
+
+  /** Distance to the first solid cell along a direction, or -1. */
+  ray(x, y, dx, dy, max) {
+    for (let d = 0; d <= max; d += 1.5) if (this.solid(x + dx * d, y + dy * d)) return d;
+    return -1;
+  }
+}
+
+export const PLANK_LEN = 96;
+export const PLANK_THICK = 12;

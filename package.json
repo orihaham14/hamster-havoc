@@ -1,0 +1,11 @@
+{
+  "name": "hamster-havoc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Two-player online hamster artillery game for tablets",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  }
+}
