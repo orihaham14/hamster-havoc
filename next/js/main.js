@@ -176,6 +176,8 @@ function howTo() {
     'Big maps have working parts. Stand on a pipe or a toaster and a button appears to use it, twice per turn.',
     'Fire burns each hamster once per turn. It also burns planks, sets off barrels and makes popcorn foam explode.',
     'Drag to steer a Paper Plane while it flies.',
+    'Your team also shares a few special weapons. Each has a limited number of uses, and the biggest ones unlock after a few rounds.',
+    'The up and down arrows aim higher and lower. Tap for small steps, or hold to go faster.',
     'Everyone has the bazooka, grenade, bat and shovel. Each role also has its own special move.',
     'Cheeks hold three extra items. Full cheeks slow you down, and a beaten hamster drops them all.',
     'End your turn beside a full snack bowl to get a free item. The golden bowl in the middle has the best ones.',
@@ -269,7 +271,7 @@ const arrow = (w) => { const n = Math.abs(w) * 5 + 6; return `<svg viewBox="0 0 
 /** Copies the match state into the page, only when something changed. */
 function hud() {
   const { sim, s } = match; const h = sim.active; const mine = match.mine; const sec = Math.max(0, Math.ceil(s.timer / 60));
-  const key = [s.tick >> 4, s.weapon, s.phase, s.active, mine, h.items.length, h.cd, ui.fuse, ui.angle, s.locked, !!s.rope, s.moved, s.pilot, s.rides, view.target?.x].join();
+  const key = [s.tick >> 4, s.weapon, s.phase, s.active, mine, h.items.length, h.cd, ui.fuse, ui.angle, s.locked, !!s.rope, s.moved, s.pilot, s.rides, !!s.ride, ui.flip, view.target?.x].join();
   if (key === ui.key) return; ui.key = key;
   const clock = $('clock'); const show = s.phase === 'play' || s.phase === 'retreat' ? sec : '–';
   if (clock.textContent !== String(show)) { clock.textContent = show; if (mine && s.phase === 'play' && sec <= 5) SFX.clock(); }
@@ -285,22 +287,26 @@ function hud() {
   const W = WEAPONS[s.weapon]; const btn = $('p-weapon');
   if (btn.dataset.w !== s.weapon) { btn.dataset.w = s.weapon; btn.firstElementChild.src = iconURL(s.weapon); }
   btn.lastElementChild.textContent = s.weapon === 'shovel' ? `${W.name} (${s.digs})` : s.weapon === 'pea' && s.locked ? 'One more shot' : W.name;
-  document.querySelector('.reel').hidden = !s.rope;
-  $('p-jump').textContent = s.rope ? 'Let go' : 'Jump';
-  const x = $('p-extra'); const fuse = W.fuse; const plank = s.weapon === 'plank'; x.hidden = !(fuse || plank) || s.phase !== 'play'; x.textContent = fuse ? `${ui.fuse} sec` : 'Rotate';
-  const f = $('p-fire'); f.textContent = s.pilot ? W.trigger : W.button || { target: 'Drop', use: 'Use' }[W.kind] || 'Fire';
-  f.disabled = !s.pilot && (!sim.canUse(s.weapon) || (W.kind === 'target' && !view.target));
+  const aims = mine && s.phase === 'play' && !s.pilot && (W.kind === 'throw' || W.kind === 'aim') && sim.canUse(s.weapon);
+  document.querySelector('.reel').hidden = !(s.rope || s.ride || aims);
+  $('p-up').ariaLabel = s.rope ? 'Climb the rope' : s.ride ? 'Fly up' : 'Aim higher'; $('p-down').ariaLabel = s.rope ? 'Slide down the rope' : s.ride ? 'Fly down' : 'Aim lower';
+  $('p-jump').textContent = s.rope || s.ride ? 'Let go' : 'Jump';
+  const x = $('p-extra'); const fuse = W.fuse; const plank = s.weapon === 'plank'; x.hidden = !(fuse || plank || W.flip) || s.phase !== 'play'; x.textContent = fuse ? `${ui.fuse} sec` : plank ? 'Rotate' : ui.flip ? '← Left' : 'Right →';
+  const f = $('p-fire'); f.textContent = s.pilot || s.ride ? WEAPONS[s.ride?.w || s.weapon].trigger || 'Fire' : W.button || { target: 'Drop', use: 'Use' }[W.kind] || 'Fire';
+  f.disabled = !s.pilot && !(s.ride && WEAPONS[s.ride.w].pop) && (!sim.canUse(s.weapon) || (W.kind === 'target' && !view.target));
   const g = mine && sim.usable(); const u = $('p-use'); u.hidden = !g; if (g) u.textContent = GEAR[g.kind].label;
   if (!$('arsenal').hidden && ui.arsenalFor !== arsenalKey()) arsenal(true);
 }
-const arsenalKey = () => { const s = match.s; const h = match.sim.active; return [s.active, h.items.join(), h.cd, s.acted, s.weapon].join(); };
+const arsenalKey = () => { const s = match.s; const h = match.sim.active; return [s.active, h.items.join(), h.cd, s.acted, s.weapon, JSON.stringify(s.stock[s.team])].join(); };
 function arsenal(open) {
   const a = $('arsenal'); a.hidden = !open || !match.mine; if (a.hidden) return;
   ui.arsenalFor = arsenalKey();
   const { sim, s } = match; const h = sim.active; const sig = ROLES[h.role].sig; const tip = el('p', { textContent: WEAPONS[s.weapon].text });
   const group = (title, list) => { const g = el('div'); for (const [w, off, note] of list) { const b = el('button', { className: s.weapon === w ? 'on' : '', disabled: off }, el('img', { src: iconURL(w), alt: '' }), note || WEAPONS[w].name); b.onclick = () => { match.input('w', w); view.target = null; SFX.tap(); if (s.weapon === w) arsenal(false); else tip.textContent = WEAPONS[w].text; }; g.append(b); } return [el('h4', { textContent: title }), g]; };
   const wait = h.cd > 0 && !sim.has(h, sig); const special = [[sig, wait, wait ? `Ready in ${h.cd} turn${h.cd > 1 ? 's' : ''}` : '']]; if (h.role === 'engineer') special.push(['plank', s.planks < 1, 'Free plank']);
-  a.replaceChildren(...group(`${h.name}'s special`, special), ...group('Everyone has these', CORE.map((w) => [w, false])), ...group(h.items.length ? 'In the cheeks' : 'Cheeks are empty', h.items.map((w) => [w, false])), tip);
+  const left = s.stock[h.team];
+  const team = Object.keys(left).map((w) => { const wait = (WEAPONS[w].after || 0) - s.round + 1; return [w, !left[w] || wait > 0, !left[w] ? `${WEAPONS[w].name}, used up` : wait > 0 ? `${WEAPONS[w].name}, in ${wait} round${wait > 1 ? 's' : ''}` : `${WEAPONS[w].name} ×${left[w]}`]; });
+  a.replaceChildren(...group(`${h.name}'s special`, special), ...group('Everyone has these', CORE.map((w) => [w, false])), ...group(h.items.length ? 'In the cheeks' : 'Cheeks are empty', h.items.map((w) => [w, false])), ...group('Your team shares these', team), tip);
 }
 
 function finish() {
@@ -369,16 +375,16 @@ hold('p-jump', () => match?.input('j'));
 hold('p-use', () => { match?.input('u'); view.manual = 0; });
 $('mini').addEventListener('pointerdown', (e) => { e.preventDefault(); if (!view) return; const b = $('mini').getBoundingClientRect(); view.look(((e.clientX - b.left) / b.width) * match.sim.T.w, ((e.clientY - b.top) / b.height) * match.sim.T.h); });
 $('mini').addEventListener('pointermove', (e) => { if (!view || !e.buttons) return; const b = $('mini').getBoundingClientRect(); view.look(((e.clientX - b.left) / b.width) * match.sim.T.w, ((e.clientY - b.top) / b.height) * match.sim.T.h); });
-const fireNow = (p) => { const t = view.target || { x: 0, y: 0 }; const w = match.s.weapon; match.input('f', w === 'plank' ? ui.angle : ui.aim, p, ui.fuse, t.x, t.y); ui.charge = 0; ui.power = 0; };
+const fireNow = (p) => { const t = view.target || { x: 0, y: 0 }; const w = match.s.weapon; match.input('f', w === 'plank' ? ui.angle : WEAPONS[w].flip ? (ui.flip ? 1800 : 0) : ui.aim, p, ui.fuse, t.x, t.y); ui.charge = 0; ui.power = 0; };
 function press() {
-  if (match?.mine && match.s.pilot) { match.input('x'); return; }
+  if (match?.mine && (match.s.pilot || match.s.ride)) { match.input('x'); return; }
   if (!match?.mine || !match.sim.canUse(match.s.weapon)) return; arsenal(false);
   const k = WEAPONS[match.s.weapon].kind; if (k === 'throw') { ui.charge = 1; ui.power = 5; } else if (k !== 'target' || view.target) fireNow(100);
 }
 function letGo(ok) { if (!ui.charge) return; if (ok && match?.mine) fireNow(ui.power); else { ui.charge = 0; ui.power = 0; } }
 hold('p-fire', press, letGo);
 $('p-weapon').onclick = () => { SFX.tap(); arsenal($('arsenal').hidden); };
-$('p-extra').onclick = () => { SFX.tap(); if (match.s.weapon === 'plank') ui.angle = (ui.angle + 450) % 1800; else ui.fuse = (ui.fuse % 5) + 1; };
+$('p-extra').onclick = () => { SFX.tap(); if (match.s.weapon === 'plank') ui.angle = (ui.angle + 450) % 1800; else if (WEAPONS[match.s.weapon].flip) ui.flip = !ui.flip; else ui.fuse = (ui.fuse % 5) + 1; };
 
 const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', a: 'left', d: 'right' };
 addEventListener('keydown', (e) => {
@@ -422,7 +428,13 @@ function frame(now) {
   } else if (grip?.mode === 'steer' && !s.pilot) { grip = { mode: 'spent' }; ui.steer = -9; }
   if (match.mine && s.phase === 'play') {
     if (ui.charge) { ui.power = Math.min(100, ui.power + dt * 85); }
-    if ((held.up || held.down) && !s.rope) { const h = ham(); const k = (held.up - held.down) * (h.face > 0 ? 1 : -1); ui.aim = (Math.round(ui.aim + k * dt * 900) + 3600) % 3600; }
+    if ((held.up || held.down) && !s.rope && !s.ride) {
+      // Starts slowly for small corrections, then speeds up. Never tips over backwards.
+      ui.lift = Math.min(1, (ui.lift || 0) + dt * 1.3);
+      const right = ham().face > 0; const e = right ? ui.aim : 1800 - ui.aim; const up = ((e + 5400) % 3600) - 1800;
+      ui.fine = (ui.fine || 0) + (held.up - held.down) * dt * (120 + 900 * ui.lift * ui.lift); const step = Math.trunc(ui.fine); ui.fine -= step;
+      const to = Math.max(-890, Math.min(890, up + step)); ui.aim = ((right ? to : 1800 - to) + 3600) % 3600;
+    } else ui.lift = 0;
     if (held.left || held.right) { const right = Math.cos((ui.aim * Math.PI) / 1800) >= 0; if (right !== (held.right > held.left)) ui.aim = (1800 - ui.aim + 3600) % 3600; }
     const p = Math.round(ui.power); if ((ui.aim !== s.aim || p !== s.power) && ++ui.wait > 2) { ui.wait = 0; match.input('a', ui.aim, p); }
   } else if (ui.charge) { ui.charge = 0; ui.power = 0; }

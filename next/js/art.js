@@ -2,7 +2,8 @@
 
 import { INK, ell, poly, box, line } from './draw.js';
 import { WEAPONS } from './sim/weapons/index.js';
-import { FOAM_GAP } from './sim/terrain.js';
+import { MAPS } from './sim/maps/index.js';
+import { FOAM_GAP, FOAM, WOOD, ICE, BOUNCE, HONEY } from './sim/terrain.js';
 
 export { ell, poly, box };
 export const TEAM = [
@@ -87,8 +88,11 @@ export const THEMES = {
   forest: { sky: ['#1f5a5c', '#a7dba0'], far: ['#2f7a63', '#22604f'], soil: ['#6d4a33', '#553725'], top: '#e8584f', top2: '#a8332f', water: '#2a7f8f', sun: '#f3ffd0', shape: 'hills' },
   candy: { sky: ['#ff8fc0', '#ffe6d1'], far: ['#ffadc9', '#ff94b8'], soil: ['#d99a5b', '#c07f42'], top: '#ff7eb6', top2: '#d64f90', water: '#6b3a24', sun: '#ffffff', shape: 'clouds' },
 };
+for (const [id, m] of Object.entries(MAPS)) if (m.colors) { THEMES[id] = m.colors; m.theme = id; }
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
+/** Look of the shared materials: [body, top edge, pattern]. A pattern is a tile size, or (x, y) => brightness. */
+const BASE_MATS = { [WOOD]: ['#d49a56', '#eebf82'], [FOAM]: ['#fff3cf', '#ffffff'], [ICE]: ['#a9dcf5', '#f2fcff', (x, y) => ((x + y) % 46 < 5 ? 1.12 : 1)], [BOUNCE]: ['#ff6fae', '#ffd0e4', (x) => (x % 22 < 11 ? 1 : 0.88)], [HONEY]: ['#f2a81d', '#ffe07a', (x, y) => ((x * 3 + y * 5) % 37 < 4 ? 1.12 : 1)] };
 /** Paints a terrain mask. `k` shrinks it, for map thumbnails and the mini-map. */
 export function paintTerrain(T, theme, k = 1) {
   const W = Math.floor(T.w / k); const H = Math.floor(T.h / k);
@@ -105,7 +109,7 @@ export function paintTerrain(T, theme, k = 1) {
 function painter(T, theme, k) {
   const th = THEMES[theme]; const W = Math.floor(T.w / k); const m0 = T.mask;
   const a = rgb(th.soil[0]); const b = rgb(th.soil[1]); const g = rgb(th.top); const g2 = rgb(th.top2);
-  const mats = []; for (const [i, [c, t, grid]] of Object.entries({ 2: ['#d49a56', '#eebf82'], 3: ['#fff3cf', '#ffffff'], ...th.mats })) mats[i] = [rgb(c), rgb(t), grid || 0];
+  const mats = []; for (const [i, [c, t, grid]] of Object.entries({ ...BASE_MATS, ...th.mats })) mats[i] = [rgb(c), rgb(t), grid || 0];
   const depth = new Int16Array(W); const edges = new Float32Array(W); const wave = new Float32Array(W);
   for (let x = 0; x < W; x++) { edges[x] = 9 + Math.sin(x * k * 0.35) * 2.6 + Math.sin(x * k * 0.12) * 3; wave[x] = x * k * 0.021; }
   return (img, ix, iy, x0, y, n) => {
@@ -118,7 +122,7 @@ function painter(T, theme, k) {
       let col; let m; const mat = mats[v];
       if (mat) {
         col = z < 5 ? mat[1] : mat[0]; m = 1; if (side && z >= 3) m = 0.7;
-        if (mat[2] && z >= 5 && ((x * k) % mat[2] < 3 || (y * k) % mat[2] < 3)) m = 0.82;
+        if (typeof mat[2] === 'function') { if (z >= 5) m *= mat[2](x * k, y * k); } else if (mat[2] && z >= 5 && ((x * k) % mat[2] < 3 || (y * k) % mat[2] < 3)) m = 0.82;
       } else {
         const e = edges[x];
         if (z < e) { col = g; m = 1 - z * 0.012; } else {
@@ -148,7 +152,18 @@ export class Land {
   carve(x, y, r) { this.at(x, y, r + 8, (c) => carvePaint(c, this.theme, x, y, r)); }
   plank(x, y, a) { this.at(x, y, 60, (c) => plankPaint(c, x, y, a)); }
   foam(x, y, r, holes) { this.at(x, y, r + 2, (c) => foamPaint(c, x, y, r, holes)); }
-  op(o) { if (o[0] === 'c') this.carve(o[1], o[2], o[3]); else if (o[0] === 'f') this.foam(o[1], o[2], o[3], o[4]); else this.plank(o[1], o[2], o[3]); }
+  /** Recolours coated ground from the current cells. */
+  coat(T, x, y, r, v) {
+    const [body, top] = (THEMES[this.theme].mats || {})[v] || BASE_MATS[v] || ['#999', '#ccc'];
+    this.at(x, y, r + 2, (c) => {
+      for (let j = Math.max(0, y - r); j <= Math.min(T.h - 1, y + r); j++) for (let i = Math.max(0, x - r); i <= x + r; i++) {
+        if (T.mask[j * T.w + i] !== v) continue;
+        let n = i; while (n <= x + r && T.mask[j * T.w + n] === v) n++;
+        c.fillStyle = j < 4 || !T.mask[(j - 4) * T.w + i] ? top : body; c.fillRect(i, j, n - i, 1); i = n;
+      }
+    });
+  }
+  op(o, T) { if (o[0] === 'm') { this.coat(T, o[1], o[2], o[3], o[4]); return; } if (o[0] === 'c') this.carve(o[1], o[2], o[3]); else if (o[0] === 'f') this.foam(o[1], o[2], o[3], o[4]); else this.plank(o[1], o[2], o[3]); }
   /** Draws what the camera sees. Tiles overlap by a hair, so no seams show when zoomed. */
   draw(c, x0, y0, x1, y1) {
     for (const t of this.tiles) if (t.x < x1 && t.y < y1 && t.x + t.cv.width > x0 && t.y + t.cv.height > y0) c.drawImage(t.cv, t.x, t.y, t.cv.width + 0.6, t.cv.height + 0.6);
@@ -178,6 +193,7 @@ export function plankPaint(c, x, y, ang) {
 export function paintSky(theme, w, h) {
   const th = THEMES[theme]; const layers = [];
   const mk = () => { const k = document.createElement('canvas'); k.width = w; k.height = h; return [k, k.getContext('2d')]; };
+  if (th.paint) { for (let n = 0; n < 3; n++) { const [k, d] = mk(); th.paint(d, n, w, h); layers.push(k); } return layers; }
   const [s, c] = mk();
   const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, th.sky[0]); g.addColorStop(1, th.sky[1]); c.fillStyle = g; c.fillRect(0, 0, w, h);
   if (th.shape === 'stars') for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(255,255,255,${0.3 + (i % 7) / 10})`; c.fillRect((i * 733) % w, (i * 389) % (h * 0.8), 1 + (i % 3), 1 + (i % 3)); }

@@ -16,18 +16,26 @@ export const GROUND = 1;
 export const WOOD = 2;
 export const FOAM = 3;
 
+/** Slippery, springy and sticky ground. Any map or weapon may use them. */
+export const ICE = 20;
+export const BOUNCE = 21;
+export const HONEY = 22;
+
 /** A grid of cells, one per world pixel. */
 export class Terrain {
   constructor(w, h) {
     this.w = w;
     this.h = h;
     this.mask = new Uint8Array(w * h);
+    /** Moving solid parts, as {x, y, w, h}. The simulation keeps these up to date. */
+    this.boxes = [];
   }
 
   solid(x, y) {
     x = Math.round(x);
     y = Math.round(y);
-    return x >= 0 && y >= 0 && x < this.w && y < this.h && this.mask[y * this.w + x] !== 0;
+    if (x >= 0 && y >= 0 && x < this.w && y < this.h && this.mask[y * this.w + x] !== 0) return true;
+    return this.boxes.length > 0 && this.boxes.some((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
   }
 
   at(x, y) {
@@ -71,6 +79,19 @@ export class Terrain {
     }
   }
 
+  /** Turns the surface of the ground inside a circle into another material. */
+  coat(cx, cy, r, v) {
+    const hit = [];
+    for (let y = Math.max(8, cy - r); y <= Math.min(this.h - 9, cy + r); y++) {
+      for (let x = Math.max(8, cx - r); x <= Math.min(this.w - 9, cx + r); x++) {
+        const i = y * this.w + x;
+        if (!this.mask[i] || (x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r) continue;
+        if (!this.mask[i - 8 * this.w] || !this.mask[i - 8] || !this.mask[i + 8] || !this.mask[i + 8 * this.w]) hit.push(i);
+      }
+    }
+    for (const i of hit) this.mask[i] = v;
+  }
+
   /** Fills the air in a circle with foam, leaving a gap around each point in `holes`. */
   foam(cx, cy, r, holes) {
     for (let y = Math.max(0, cy - r); y <= Math.min(this.h - 1, cy + r); y++) {
@@ -110,9 +131,10 @@ export class Terrain {
     }
   }
 
-  /** Replays one recorded change: ['c',x,y,r] a crater, ['p',x,y,ang] a plank, ['f',x,y,r,holes] foam. */
+  /** Replays one recorded change: ['c',x,y,r] a crater, ['p',x,y,ang] a plank, ['f',x,y,r,holes] foam, ['m',x,y,r,material] a coat. */
   apply(op) {
     if (op[0] === 'c') this.circle(op[1], op[2], op[3], 0);
+    else if (op[0] === 'm') this.coat(op[1], op[2], op[3], op[4]);
     else if (op[0] === 'f') this.foam(op[1], op[2], op[3], op[4]);
     else this.beam(op[1], op[2], PLANK_LEN, PLANK_THICK, op[3], WOOD);
   }

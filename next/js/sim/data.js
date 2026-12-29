@@ -10,6 +10,9 @@ export const CORE = all.filter(([, w]) => w.core).map(([id]) => id);
 export const LOOT = all.filter(([, w]) => w.loot).map(([id, w]) => [id, w.loot]);
 export const BIG_LOOT = all.filter(([, w]) => w.loot).map(([id, w]) => [id, w.rare || w.loot]);
 
+/** What each team owns together: a number of uses per match, some only after a few rounds. */
+export const STOCK = Object.fromEntries(all.filter(([, w]) => w.stock).map(([id, w]) => [id, w.stock]));
+
 export const ROLES = {
   gunner: { name: 'Gunner', sig: 'storm', hp: 100, perk: 'Sees a much longer aiming line.' },
   medic: { name: 'Medic', sig: 'heal', hp: 100, perk: 'Teammates close by heal 5 at the start of your turn.' },

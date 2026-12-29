@@ -25,7 +25,7 @@ export class View {
     const { map, seed } = sim.cfg; this.theme = MAPS[map].theme;
     this.map = MAPS[map];
     this.land = new Land(makeMap(map, seed), this.theme);
-    for (const op of sim.s.ops) this.land.op(op);
+    for (const op of sim.s.ops) this.land.op(op, sim.T);
     this.mini = null; this.miniAt = 0;
     this.sky = paintSky(this.theme, 1280, 720);
   }
@@ -60,6 +60,9 @@ export class View {
       switch (e.t) {
         case 'carve': this.land.carve(e.x, e.y, e.r); this.mini = null; this.puff(Math.min(16, e.r / 3), e.x, e.y, { v: [1, 4], up: 2, g: 0.18, r: [2, 5], t: [30, 60], col: soil }); break;
         case 'plank': this.land.plank(e.x, e.y, e.ang); this.mini = null; break;
+        case 'coat': this.land.coat(this.sim.T, e.x, e.y, e.r, e.v); this.mini = null; break;
+        case 'boing': this.puff(6, e.x, e.y + 10, { v: [0.6, 2], r: [2, 4], t: [12, 24], col: ['#fff', '#ffd0e4'] }); break;
+        case 'fx': this.puff(e.n || 10, e.x, e.y, { v: e.v || [0.5, 2.5], up: e.up ?? 1, g: e.g || 0, r: e.r || [2, 6], t: e.life || [20, 44], col: e.col || ['#fff'], grow: e.grow || 0 }); if (e.shake) this.shake = Math.min(18, this.shake + e.shake); if (e.say) this.say(e.x, e.y - 40, e.say, '#ffd23f'); break;
         case 'foam': this.land.foam(e.x, e.y, e.r, e.holes); this.mini = null; this.puff(4, e.x, e.y, { v: [1, 2.6], up: 1.5, g: 0.12, r: [2, 5], t: [20, 40], col: ['#fff', '#fff3cf', '#ffd76a'] }); break;
         case 'ignite': this.puff(16, e.x, e.y, { v: [0.6, 2.6], up: 1.6, r: [4, 9], t: [20, 44], col: ['#ffd23f', '#ff8a2a', '#ff5d3b'], grow: -0.1 }); break;
         case 'burn': this.puff(8, e.x, e.y, { v: [0.4, 1.6], up: 1.4, r: [3, 6], t: [20, 40], col: ['#ff8a2a', '#ffd23f', 'rgba(90,74,70,.6)'] }); break;
@@ -111,7 +114,7 @@ export class View {
     });
     c.translate(this.w / 2, this.h / 2); c.scale(z, z); c.translate(-cx, -cy);
     this.waves(c, s.water - 6, 0.5, cx, hw);
-    if (this.map.back) this.map.back(c);
+    this.map.back?.(c, this);
     this.land.draw(c, cx - hw, cy - hh, cx + hw, cy + hh);
     for (const g of s.gear) if (Math.abs(g.x - cx) < hw + 80 && Math.abs(g.y - cy) < hh + 80) this.gear(g);
 
@@ -121,6 +124,7 @@ export class View {
     this.guides(c, ui);
     if (s.rope) { const h = sim.active; poly(c, [[s.rope.x, s.rope.y], [h.x, h.y - 6]], null, INK, 5, false); poly(c, [[s.rope.x, s.rope.y], [h.x, h.y - 6]], null, '#5fa845', 2.6, false); ell(c, s.rope.x, s.rope.y, 5, 5, '#8fdc62'); }
     for (const h of s.hams) if (!h.dead) this.ham(h);
+    this.map.front?.(c, this);
     for (const p of s.shotsFlying) this.flying(p);
     for (const q of s.flames) this.flame(q);
     this.particles(c, f);
@@ -151,6 +155,7 @@ export class View {
     if (act && s.phase === 'play') { weapon = s.weapon; aim = (s.aim * Math.PI) / 1800; if (aim > Math.PI) aim -= 2 * Math.PI; if (h.face < 0) { aim = Math.PI - aim; if (aim > Math.PI) aim -= 2 * Math.PI; } if (this.swingAt && this.time - this.swingAt < 0.3) { weapon = 'bat'; } }
     drawHamster(c, { role: h.role, team: h.team, face: h.face, t: this.time, k: h.id, walk, items: h.items.length, hurt: seen.hurt > 0, weapon, aim, air: !h.ground, blink: (this.time + h.id * 0.7) % 3.4 < 0.13 });
     c.restore();
+    if (act && s.ride) { c.save(); c.translate(h.x, h.y); c.scale(h.face, 1); WEAPONS[s.ride.w].drawRide?.(c, h, this); c.restore(); }
     if (act && s.phase === 'play' && !s.moved) { const y = h.y - 66 + Math.sin(this.time * 6) * 4; poly(c, [[h.x - 9, y - 9], [h.x + 9, y - 9], [h.x, y + 3]], TEAM[h.team].main, '#fff', 2.4); }
   }
   label(h) {
@@ -187,6 +192,7 @@ export class View {
   }
   prop(p) {
     const c = this.c; c.save(); c.translate(p.x, p.y);
+    const W = WEAPONS[p.kind]; if (W?.prop) { if (W.drawProp) W.drawProp(c, p, this); else { c.scale(0.7, 0.7); W.icon(c); } c.restore(); return; }
     if (p.kind === 'trap') { c.translate(0, -3); c.scale(0.72, 0.72); ICON.trap(c); if (p.trig ? this.time * 12 % 2 < 1 : p.arm > 0 && this.time * 4 % 2 < 1) ell(c, -12, 0, 3, 3, '#ff2d3b'); if (p.team >= 0) ell(c, 14, 6, 3, 3, TEAM[p.team].main); } else if (p.kind === 'barrel') {
       if (p.trig) c.translate(rand(-1.5, 1.5), 0);
       box(c, -10, -13, 20, 23, 5, '#e2392f', INK, 1.8); box(c, -10, -7, 20, 3, 0, '#8d99a3', INK, 1); box(c, -10, 3, 20, 3, 0, '#8d99a3', INK, 1); poly(c, [[1, -4], [-4, 1], [0, 1], [-1, 4], [4, -1], [0, -1]], '#ffd23f', null);
@@ -214,7 +220,7 @@ export class View {
   /** Aim line, blast preview and targets, for whoever's turn it is. */
   guides(c, ui) {
     const { sim } = this; const s = sim.s; const h = sim.active; const W = WEAPONS[s.weapon];
-    if (s.phase !== 'play' || s.pilot || !h || h.dead || s.rope || s.drill || !W) return;
+    if (s.phase !== 'play' || s.pilot || !h || h.dead || s.rope || s.drill || s.ride || !W) return;
     const dx = dcos(s.aim); const dy = -dsin(s.aim); const ok = sim.canUse(s.weapon);
     c.globalAlpha = ok ? 1 : 0.35;
     if (W.kind === 'throw') {

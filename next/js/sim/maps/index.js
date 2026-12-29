@@ -7,12 +7,12 @@ import moon from './moon.js';
 import caves from './caves.js';
 import pond from './pond.js';
 import volcano from './volcano.js';
-import kitchen from './kitchen.js';
 import castle from './castle.js';
 import cage from './cage.js';
 import isles from './isles.js';
 import toadstool from './toadstool.js';
 import donut from './donut.js';
+import fort from './fort.js';
 import bigkitchen from './bigkitchen.js';
 
-export const MAPS = { bigkitchen, meadow, peaks, canyon, sky, moon, caves, pond, volcano, kitchen, castle, cage, isles, toadstool, donut };
+export const MAPS = { bigkitchen, fort, meadow, peaks, canyon, sky, moon, caves, pond, volcano, castle, cage, isles, toadstool, donut };

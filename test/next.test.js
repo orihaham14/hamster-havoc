@@ -24,7 +24,7 @@ function player(seed) {
     if (s.pilot && rand() < 0.1) out.push(rand() < 0.1 ? ['x'] : ['t', Math.floor(rand() * 3600)]);
     if (!s.moved && rand() < 0.02) out.push(['s', Math.floor(rand() * s.hams.length)]);
     if (rand() < 0.02) {
-      const h = sim.active; const all = [...CORE, ROLES[h.role].sig, ...h.items, ...h.items];
+      const h = sim.active; const all = [...CORE, ROLES[h.role].sig, ...h.items, ...h.items, ...Object.keys(s.stock[s.team])];
       const w = all[Math.floor(rand() * all.length)];
       out.push(['w', w]);
       if (sim.canUse(w)) used.add(w);
@@ -109,7 +109,7 @@ for (const id of MAP_IDS.filter((m) => MAPS[m].big)) {
   test(`${id}: a hamster can get almost everywhere on foot`, () => {
     for (const seed of [1, 2, 3, 4]) { const sim = new Sim(cfg(id, seed)); const lost = unreached(sim).length; assert.ok(lost < 80, `seed ${seed}: ${lost} spots cannot be reached`); }
   });
-  test(`${id}: everyone starts near an enemy`, () => {
+  if (!MAPS[id].sides) test(`${id}: everyone starts near an enemy`, () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) for (const size of [1, 4, 8]) { const { hams } = new Sim(cfg(id, seed, size)).s; for (const h of hams) assert.ok(hams.some((o) => o.team !== h.team && Math.hypot(o.x - h.x, o.y - h.y) < 1000), `seed ${seed} size ${size}`); }
   });
 }

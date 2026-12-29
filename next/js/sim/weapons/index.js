@@ -23,6 +23,22 @@ import rope from './rope.js';
 import rifle from './rifle.js';
 import keg from './keg.js';
 import shield from './shield.js';
+import airstrike from './airstrike.js';
+import mouse from './mouse.js';
+import honey from './honey.js';
+import ice from './ice.js';
+import glove from './glove.js';
+import magnet from './magnet.js';
+import swap from './swap.js';
+import jetpack from './jetpack.js';
+import driller from './driller.js';
+import fakecrate from './fakecrate.js';
+import bees from './bees.js';
+import vacuum from './vacuum.js';
+import catpaw from './catpaw.js';
+import stampede from './stampede.js';
+import homing from './homing.js';
+import trampoline from './trampoline.js';
 import bit from './bit.js';
 
 /**
@@ -30,6 +46,7 @@ import bit from './bit.js';
  *   name, text       shown to the player
  *   kind             'throw' (hold for power), 'aim' (direction), 'target' (tap a spot), 'use'
  *   core / loot      every hamster has it / how often crates hold it (`rare`: in golden bowls)
+ *   stock, after     uses each team shares per match, and the number of rounds before they unlock
  *   cd               recharge in own turns, for a role's special move
  *   free, ready()    does not use the turn's action, and when it may be used
  *   dmg, r, speed, wind, fuse, delay
@@ -37,8 +54,13 @@ import bit from './bit.js';
  *   step(sim, p)     moves its projectile one tick. lib.js has `shell` and `bouncer`
  *   hit(sim, p)      replaces the normal blast; after(sim, p) runs once after it
  *   trigger          sim.pilot(p) lets the player steer p; this labels the button that sets it off
+ *   flip             a 'target' weapon with a Left/Right button; c.dx is then 1 or -1
+ *   ride(sim, h)     moves the hamster each tick while sim.s.ride = { w: id, ... } is set, using s.inp.m and s.inp.v.
+ *                    Jump ends it. pop(sim, h) is the Fire button meanwhile (label: trigger). drawRide(c, h, view)
+ *   prop(sim, p)     a thing left on the map with sim.addProp(id, x, y, team), each tick. turn(sim, p) runs after every
+ *                    turn. Set p.trig to blow it up in that many ticks (propBlow(sim, p) replaces the blast). propSize, drawProp(c, p, view)
  *   icon(c), draw(c, p, view), size, face, upright   how it looks
  *   reach, through, ring, reachRing, button          the aiming guide and the Fire button's label
  * Everything except icon and draw runs on both tablets: only use maths from core.js.
  */
-export const WEAPONS = { bazooka, grenade, bat, shovel, pea, ball, walnut, rain, trap, plank, tube, medkit, golden, plane, foam, chili, storm, heal, sentry, drill, rope, rifle, keg, shield, bit };
+export const WEAPONS = { bazooka, grenade, bat, shovel, pea, ball, walnut, rain, trap, plank, tube, medkit, golden, plane, foam, chili, airstrike, mouse, honey, ice, glove, magnet, swap, jetpack, driller, fakecrate, bees, vacuum, catpaw, stampede, homing, trampoline, storm, heal, sentry, drill, rope, rifle, keg, shield, bit };

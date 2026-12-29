@@ -1,4 +1,5 @@
 import { len } from '../core.js';
+import { HONEY } from '../terrain.js';
 
 /** Flies in an arc and goes off on the first thing it touches. */
 export function shell(sim, p) {
@@ -20,6 +21,7 @@ export function bouncer(sim, p) {
     p.rest = false;
     p.vy += sim.gravity;
     const c = sim.fly(p, 5, bounce, grip);
+    if (c && sim.T.at(p.x - c.nx * 8, p.y - c.ny * 8) === HONEY) { p.rest = true; p.vx = p.vy = 0; }
     if (c && c.hit > 1) sim.emit('tick', { x: p.x, y: p.y });
     if (c && c.ny < -0.5 && len(p.vx, p.vy) < 0.5) { p.rest = true; p.vx = p.vy = 0; }
   }
