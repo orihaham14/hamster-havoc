@@ -511,6 +511,21 @@ export class Sim {
     return null;
   }
 
+  /**
+   * Call after each contact in the air. A body that keeps touching the same spot
+   * hangs on a corner or a steep edge, where fly() alone would leave it for good:
+   * let it slip down, or rest if there is no way down. Returns true once it rests.
+   */
+  slip(b, r) {
+    const T = this.T;
+    if (!b.jam || len(b.x - b.jam[0], b.y - b.jam[1]) > 6) b.jam = [b.x, b.y, 0];
+    if (++b.jam[2] < 12) return false;
+    b.vx = b.vy = 0;
+    for (const d of [0, 1, -1, 2, -2, 3, -3]) if (T.fits(b.x + d, b.y + 1, r)) { b.x += d; b.y += 1; return false; }
+    b.jam = null;
+    return true;
+  }
+
   walk(b, r, dx, climb) {
     const T = this.T;
     for (let up = 0; up <= climb; up++) {
@@ -574,7 +589,8 @@ export class Sim {
       this.emit('thud', { x: h.x, y: h.y });
     }
     if (c.ny < -0.3) h.soft = false;
-    if (c.ny < -0.45 && (!h.tumble || top === ICE || len(h.vx, h.vy) < 1.1)) { h.ground = true; h.tumble = false; h.slide = top === ICE ? clamp(h.vx, -4, 4) : 0; h.vx = h.vy = 0; h.boing = 0; }
+    const rest = this.slip(h, R);
+    if (rest || (c.ny < -0.45 && (!h.tumble || top === ICE || len(h.vx, h.vy) < 1.1))) { h.ground = true; h.tumble = false; h.slide = top === ICE ? clamp(h.vx, -4, 4) : 0; h.vx = h.vy = 0; h.boing = 0; h.jam = null; }
   }
 
   swing(h) {
@@ -631,7 +647,7 @@ export class Sim {
     if (!p.ground) {
       p.vy += this.gravity;
       const c = this.fly(p, r, 0.2, 0.7);
-      if (c && c.ny < -0.4 && len(p.vx, p.vy) < 0.8) { p.ground = true; p.vx = p.vy = 0; }
+      if (c && (this.slip(p, r) || (c.ny < -0.4 && len(p.vx, p.vy) < 0.8))) { p.ground = true; p.vx = p.vy = 0; }
     }
     if (W?.prop) { W.prop(this, p); if (p.trig && !p.gone && --p.trig <= 0) { p.gone = true; if (W.propBlow) W.propBlow(this, p); else this.explode(p.x, p.y, W.r, W.dmg, -1); } return; }
     if (p.kind === 'sentry') { if (p.hp <= 0) { p.gone = true; this.explode(p.x, p.y, 28, 15, -1); } return; }
@@ -716,7 +732,7 @@ export class Sim {
     s.wait--;
     s.still++;
     const busy = s.burst || s.shotsFlying.length || s.pops.length || s.foams.length || s.flames.some((f) => !f.ground) || s.props.some((p) => p.trig) || s.hams.some((h) => !h.dead && (!h.ground || Math.abs(h.slide) > 0.05)) || s.gear.some((g) => GEAR[g.kind].busy?.(g));
-    if (s.wait > 0 || (busy && s.still < 1500)) return;
+    if (s.wait > 0 || (busy && s.still < 900)) return;
     const faint = s.hams.find((h) => !h.dead && h.hp <= 0);
     if (faint) { this.kill(faint, false); s.wait = 35; return; }
     if (!s.sentried) { s.sentried = true; if (this.fireSentries()) { s.wait = 45; return; } }
