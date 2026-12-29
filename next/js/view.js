@@ -1,0 +1,254 @@
+import { makeMap, MAPS } from './sim/maps.js';
+import { WEAPONS } from './sim/data.js';
+import { GEAR } from './sim/gear/index.js';
+import { dsin, dcos } from './sim/core.js';
+import { TEAM, ICON, THEMES, drawHamster, paintTerrain, plankPaint, paintSky, Land, ell, box, poly } from './art.js';
+import { SFX } from './sound.js';
+
+const INK = '#2b1a14';
+const FONT = '"Lilita One", "Arial Rounded MT Bold", system-ui, sans-serif';
+const rand = (a, b) => a + Math.random() * (b - a);
+
+/** Draws a match. Reads the simulation, never changes it. */
+export class View {
+  constructor(canvas, sim) {
+    this.cv = canvas; this.c = canvas.getContext('2d', { alpha: false });
+    this.cam = { x: sim.active.x, y: sim.active.y - 60, z: 1 };
+    this.user = 1; this.manual = 0; this.shake = 0; this.time = 0;
+    this.parts = []; this.floats = []; this.shown = new Map(); this.target = null;
+    this.setSim(sim);
+    this.resize();
+  }
+
+  setSim(sim) {
+    this.sim = sim;
+    const { map, seed } = sim.cfg; this.theme = MAPS[map].theme;
+    this.map = MAPS[map];
+    this.land = new Land(makeMap(map, seed), this.theme);
+    for (const op of sim.s.ops) this.land.op(op);
+    this.mini = null; this.miniAt = 0;
+    this.sky = paintSky(this.theme, 1280, 720);
+  }
+
+  resize() {
+    const d = Math.min(window.devicePixelRatio || 1, 2);
+    const w = this.cv.clientWidth || innerWidth; const h = this.cv.clientHeight || innerHeight;
+    this.w = w; this.h = h; this.d = d;
+    this.cv.width = Math.round(w * d); this.cv.height = Math.round(h * d);
+    this.base = Math.max(h / 680, w / 1150);
+    // Zooming all the way out always shows the whole map.
+    this.least = Math.min(0.42, w / (this.sim.T.w + 200) / this.base);
+  }
+  get zoom() { return this.base * this.user; }
+  toWorld(px, py) { return [(px - this.w / 2) / this.zoom + this.cam.x, (py - this.h / 2) / this.zoom + this.cam.y]; }
+  toScreen(x, y) { return [(x - this.cam.x) * this.zoom + this.w / 2, (y - this.cam.y) * this.zoom + this.h / 2]; }
+  look(x, y) { this.cam.x = x; this.cam.y = y; this.manual = 1; }
+  pan(dx, dy) { this.cam.x -= dx / this.zoom; this.cam.y -= dy / this.zoom; this.manual = 1; }
+  pinch(k, px, py) {
+    const [x, y] = this.toWorld(px, py);
+    this.user = Math.min(2, Math.max(this.least, this.user * k));
+    const [a, b] = this.toWorld(px, py); this.cam.x += x - a; this.cam.y += y - b; this.manual = 1;
+  }
+
+  puff(n, x, y, o) { for (let i = 0; i < n && this.parts.length < 420; i++) { const a = Math.random() * 6.3; const v = rand(o.v[0], o.v[1]); this.parts.push({ x: x + rand(-3, 3), y: y + rand(-3, 3), vx: Math.cos(a) * v, vy: Math.sin(a) * v - (o.up || 0), g: o.g || 0, r: rand(o.r[0], o.r[1]), life: 1, k: 1 / rand(o.t[0], o.t[1]), col: o.col[Math.floor(Math.random() * o.col.length)], grow: o.grow || 0 }); } }
+  say(x, y, text, col, size = 20) { this.floats.push({ x, y, text, col, size, life: 1 }); }
+
+  events(list) {
+    const soil = THEMES[this.theme].soil.concat(THEMES[this.theme].top);
+    for (const e of list) {
+      if (SFX[e.t]) SFX[e.t](e);
+      switch (e.t) {
+        case 'carve': this.land.carve(e.x, e.y, e.r); this.mini = null; this.puff(Math.min(16, e.r / 3), e.x, e.y, { v: [1, 4], up: 2, g: 0.18, r: [2, 5], t: [30, 60], col: soil }); break;
+        case 'plank': this.land.plank(e.x, e.y, e.ang); this.mini = null; break;
+        case 'foam': this.land.foam(e.x, e.y, e.r, e.holes); this.mini = null; this.puff(4, e.x, e.y, { v: [1, 2.6], up: 1.5, g: 0.12, r: [2, 5], t: [20, 40], col: ['#fff', '#fff3cf', '#ffd76a'] }); break;
+        case 'ignite': this.puff(16, e.x, e.y, { v: [0.6, 2.6], up: 1.6, r: [4, 9], t: [20, 44], col: ['#ffd23f', '#ff8a2a', '#ff5d3b'], grow: -0.1 }); break;
+        case 'burn': this.puff(8, e.x, e.y, { v: [0.4, 1.6], up: 1.4, r: [3, 6], t: [20, 40], col: ['#ff8a2a', '#ffd23f', 'rgba(90,74,70,.6)'] }); break;
+        case 'toast': this.puff(12, e.x, e.y, { v: [0.6, 2.4], up: 1.6, r: [3, 7], t: [20, 40], col: ['#fff', '#d9a35c'] }); break;
+        case 'boom':
+          this.shake = Math.min(18, this.shake + e.r * 0.16);
+          this.parts.push({ x: e.x, y: e.y, vx: 0, vy: 0, g: 0, r: e.r * 1.15, life: 1, k: 1 / 9, col: '#fffbe0', grow: 0.5 }, { x: e.x, y: e.y, vx: 0, vy: 0, g: 0, r: e.r * 0.5, life: 1, k: 1 / 20, col: 'ring', grow: e.r * 0.06 });
+          this.puff(e.r / 4, e.x, e.y, { v: [0.5, 3], up: 0.6, r: [e.r * 0.16, e.r * 0.34], t: [18, 34], col: ['#ffd23f', '#ff8a2a', '#ff5d3b'], grow: -0.1 });
+          this.puff(e.r / 6, e.x, e.y, { v: [0.3, 1.4], up: 1, r: [e.r * 0.16, e.r * 0.3], t: [40, 75], col: ['rgba(90,74,70,.55)', 'rgba(140,122,114,.5)'], grow: 0.2 }); break;
+        case 'hurt': this.say(e.x, e.y - 40, `-${e.n}`, '#ff4b55', 20 + Math.min(16, e.n / 4)); break;
+        case 'heal': this.say(e.x, e.y - 40, `+${e.n}`, '#3ddc84'); this.puff(6, e.x, e.y, { v: [0.3, 1], up: 1, r: [2, 4], t: [30, 50], col: ['#3ddc84', '#bff5cf'] }); break;
+        case 'gain': this.say(e.x, e.y - 58, WEAPONS[e.item].name, '#ffd23f', 17); break;
+        case 'grab': this.puff(12, e.x, e.y, { v: [1, 3], r: [2, 4], t: [16, 30], col: ['#ffd23f', '#fff'] }); break;
+        case 'die': this.say(e.x, e.y - 50, e.drowned ? 'Splash!' : 'Bye bye!', '#fff', 22); this.puff(18, e.x, e.y, { v: [0.5, 2.5], up: 1.5, r: [4, 9], t: [30, 60], col: ['#fff', '#ffe9c4'] }); break;
+        case 'splash': this.puff(12, e.x, this.sim.s.water, { v: [1, 3], up: 3, g: 0.2, r: [2, 5], t: [24, 44], col: ['#fff', THEMES[this.theme].water] }); break;
+        case 'shot': this.parts.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, vx: 0, vy: 0, g: 0, r: 3, life: 1, k: 1 / 8, col: 'line', grow: 0 }); this.puff(4, e.x2, e.y2, { v: [1, 2.4], r: [1.5, 3], t: [10, 22], col: ['#fff3b0', '#7ed957'] }); break;
+        case 'cloud': case 'shield': this.parts.push({ x: e.x, y: e.y, vx: 0, vy: 0, g: 0, r: e.r, life: 1, k: 1 / 45, col: e.t === 'cloud' ? '#7df0a5' : '#6fc0ff', grow: 0, soft: 1 }); break;
+        case 'tube': for (const [x, y] of [[e.x, e.y], [e.x2, e.y2]]) this.puff(14, x, y, { v: [1, 3], r: [3, 6], t: [18, 34], col: ['#ffd23f', '#fff', '#9be8ff'] }); break;
+        case 'turn': case 'pick': this.manual = 0; this.target = null; break;
+        case 'throw': case 'whistle': case 'tube': case 'toast': this.manual = 0; this.target = null; break;
+        case 'swing': this.swingAt = this.time; break;
+      }
+    }
+  }
+
+  focus() {
+    const s = this.sim.s; const p = s.shotsFlying.filter((q) => q.w !== 'keg').at(-1); const f = s.foams[0] || s.pops[0]; if (f) return [f.x, f.y];
+    if (p && p.y > -300) return [p.x, p.y];
+    const hit = s.phase === 'settle' && s.hams.find((h) => !h.dead && !h.ground);
+    if (hit) return [hit.x, hit.y];
+    const h = this.sim.active; return [h.x, h.y - 30];
+  }
+
+  draw(dt, ui) {
+    const { c, sim } = this; const s = sim.s; const f = Math.min(3, dt * 60); this.time += dt;
+    if (!this.manual) { const [x, y] = this.focus(); const k = 1 - Math.pow(0.9, f); this.cam.x += (x - this.cam.x) * k; this.cam.y += (y - this.cam.y) * k; }
+    const z = this.zoom; const hw = this.w / 2 / z; const hh = this.h / 2 / z; const T = sim.T;
+    const lim = (v, a, b) => (a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v)));
+    this.cam.x = lim(this.cam.x, hw - 260, T.w + 260 - hw); this.cam.y = lim(this.cam.y, hh - 700, T.h + 30 - hh);
+    this.shake *= Math.pow(0.86, f); if (this.shake < 0.3) this.shake = 0;
+    const cx = this.cam.x + rand(-1, 1) * this.shake; const cy = this.cam.y + rand(-1, 1) * this.shake;
+
+    c.setTransform(this.d, 0, 0, this.d, 0, 0);
+    const cover = Math.max(this.w / 1280, this.h / 720);
+    this.sky.forEach((img, i) => {
+      const k = cover * (1 + i * 0.12); const w = 1280 * k; const h = 720 * k;
+      const px = (this.w - w) * Math.min(1, Math.max(0, cx / T.w)); const py = (this.h - h) * Math.min(1, Math.max(0, cy / T.h));
+      c.drawImage(img, px, py, w, h);
+    });
+    c.translate(this.w / 2, this.h / 2); c.scale(z, z); c.translate(-cx, -cy);
+    this.waves(c, s.water - 6, 0.5, cx, hw);
+    if (this.map.back) this.map.back(c);
+    this.land.draw(c, cx - hw, cy - hh, cx + hw, cy + hh);
+    for (const g of s.gear) if (Math.abs(g.x - cx) < hw + 80 && Math.abs(g.y - cy) < hh + 80) this.gear(g);
+
+    for (const b of s.bowls) this.bowl(b);
+    for (const p of s.props) this.prop(p);
+    for (const q of s.crates) this.crate(q);
+    this.guides(c, ui);
+    if (s.rope) { const h = sim.active; poly(c, [[s.rope.x, s.rope.y], [h.x, h.y - 6]], null, INK, 5, false); poly(c, [[s.rope.x, s.rope.y], [h.x, h.y - 6]], null, '#5fa845', 2.6, false); ell(c, s.rope.x, s.rope.y, 5, 5, '#8fdc62'); }
+    for (const h of s.hams) if (!h.dead) this.ham(h);
+    for (const p of s.shotsFlying) this.flying(p);
+    for (const q of s.flames) this.flame(q);
+    this.particles(c, f);
+    this.waves(c, s.water, 0.78, cx, hw);
+    for (const h of s.hams) if (!h.dead) this.label(h);
+    for (const t of this.floats) { t.life -= 0.013 * f; t.y -= 0.6 * f; c.globalAlpha = Math.min(1, t.life * 2.4); this.text(t.text, t.x, t.y, t.size, t.col); }
+    c.globalAlpha = 1; this.floats = this.floats.filter((t) => t.life > 0);
+  }
+
+  text(t, x, y, size, col) { const c = this.c; c.font = `${size}px ${FONT}`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = size * 0.26; c.strokeStyle = INK; c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); }
+
+  waves(c, y, alpha, cx, hw) {
+    const t = this.time; c.globalAlpha = alpha; c.fillStyle = THEMES[this.theme].water; c.beginPath(); const a = cx - hw - 20; const b = cx + hw + 20; c.moveTo(a, y + 900);
+    for (let x = a; x <= b; x += 14) c.lineTo(x, y + Math.sin(x * 0.02 + t * 1.6 + alpha * 9) * 5 + Math.sin(x * 0.047 - t) * 2.5);
+    c.lineTo(b, y + 900); c.fill(); c.globalAlpha = 1;
+  }
+
+  ham(h) {
+    const { c, sim } = this; const s = sim.s; const act = h.id === s.active && s.phase !== 'over';
+    const seen = this.shown.get(h.id) || { x: h.x, hp: h.hp, hurt: 0 };
+    if (h.hp < seen.hp) seen.hurt = 40;
+    if (seen.hurt > 0) seen.hurt--;
+    const walk = h.ground && Math.abs(h.x - seen.x) > 0.3; seen.x = h.x; seen.hp = h.hp; this.shown.set(h.id, seen);
+    c.save(); c.translate(h.x, h.y);
+    if (h.shield) { c.globalAlpha = 0.3 + Math.sin(this.time * 4) * 0.08; ell(c, 0, -5, 25, 25, '#6fc0ff', '#1f8fff', 2); c.globalAlpha = 1; }
+    if (h.tumble && !h.ground) c.rotate((h.x + h.y) * 0.06);
+    let aim = 0; let weapon = null;
+    if (act && s.phase === 'play') { weapon = s.weapon; aim = (s.aim * Math.PI) / 1800; if (aim > Math.PI) aim -= 2 * Math.PI; if (h.face < 0) { aim = Math.PI - aim; if (aim > Math.PI) aim -= 2 * Math.PI; } if (this.swingAt && this.time - this.swingAt < 0.3) { weapon = 'bat'; } }
+    drawHamster(c, { role: h.role, team: h.team, face: h.face, t: this.time, k: h.id, walk, items: h.items.length, hurt: seen.hurt > 0, weapon, aim, air: !h.ground, blink: (this.time + h.id * 0.7) % 3.4 < 0.13 });
+    c.restore();
+    if (act && s.phase === 'play' && !s.moved) { const y = h.y - 66 + Math.sin(this.time * 6) * 4; poly(c, [[h.x - 9, y - 9], [h.x + 9, y - 9], [h.x, y + 3]], TEAM[h.team].main, '#fff', 2.4); }
+  }
+  label(h) {
+    const c = this.c; const y = h.y - 42; const w = 40; const col = TEAM[h.team];
+    box(c, h.x - w / 2, y, w, 7, 3.5, 'rgba(43,26,20,.85)', null); if (h.hp > 0) box(c, h.x - w / 2 + 1.5, y + 1.5, Math.max(3, (w - 3) * (h.hp / h.max)), 4, 2, col.main, null);
+    if (this.user > 0.6) this.text(`${h.name} ${h.hp}`, h.x, y - 5, 12, '#fff');
+  }
+
+  gear(g) { const c = this.c; c.save(); c.translate(g.x, g.y); GEAR[g.kind].draw(c, g, this); c.restore(); }
+  flame(f) {
+    const c = this.c; const h = (f.ttl > 1 ? 21 : 14) + Math.sin(this.time * 14 + f.id * 2) * 4; const x = f.x + Math.sin(this.time * 9 + f.id) * 1.5;
+    ell(c, x, f.y - h / 2 + 2, 8, h / 2 + 2, 'rgba(255,93,43,.85)', null); ell(c, x, f.y - h / 3 + 1, 5, h / 3, '#ffb52e', null); ell(c, x, f.y - 3, 2.8, 4, '#fff3a8', null);
+  }
+  /** The mini-map: ground, water, gear, hamsters and what the camera sees. */
+  drawMini(cv) {
+    const T = this.sim.T; const s = this.sim.s; const k = 16;
+    if (!this.mini && this.time > this.miniAt) { this.mini = paintTerrain(T, this.theme, k); this.miniAt = this.time + 0.4; this.miniOld = this.mini; }
+    const land = this.mini || this.miniOld; if (!land) return;
+    const W = cv.width; const H = cv.height; const z = W / T.w; const c = cv.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = THEMES[this.theme].sky[0]; c.fillRect(0, 0, W, H); c.imageSmoothingEnabled = false; c.drawImage(land, 0, 0, W, H);
+    c.fillStyle = THEMES[this.theme].water; c.fillRect(0, s.water * z, W, H);
+    for (const q of s.crates) { c.fillStyle = '#7a4a22'; c.fillRect(q.x * z - 2, q.y * z - 2, 5, 5); }
+    for (const b of s.bowls) if (!b.rest) { c.fillStyle = b.big ? '#ffc629' : '#ff7eb6'; c.beginPath(); c.arc(b.x * z, b.y * z, 4, 0, 7); c.fill(); }
+    for (const h of s.hams) if (!h.dead) { const me = h.id === s.active; c.beginPath(); c.arc(h.x * z, h.y * z, me ? 7 : 5, 0, 7); c.fillStyle = TEAM[h.team].main; c.fill(); c.lineWidth = me ? 3 : 1.5; c.strokeStyle = me ? '#fff' : INK; c.stroke(); }
+    const w = this.w / this.zoom; const h = this.h / this.zoom; c.strokeStyle = '#fff'; c.lineWidth = 3; c.strokeRect((this.cam.x - w / 2) * z, (this.cam.y - h / 2) * z, w * z, h * z);
+  }
+
+  bowl(b) {
+    const c = this.c; c.save(); c.translate(b.x, b.y + 11); const col = b.big ? '#ffc629' : '#ff7eb6';
+    if (!b.rest) { c.globalAlpha = 0.24 + Math.sin(this.time * 3) * 0.08; ell(c, 0, -8, 34, 30, b.big ? '#ffe98a' : '#ffd0e6', null); c.globalAlpha = 1; for (const [x, y] of [[-7, -13], [0, -16], [7, -13], [-2, -12], [4, -12]]) ell(c, x, y, 3.6, 5, x ? '#e8d6b0' : '#c47a2c', INK, 1, x * 0.1); }
+    poly(c, [[-17, -12], [17, -12], [12, 0], [-12, 0]], col); ell(c, 0, -6, 3, 3, '#fff', null);
+    if (b.rest) this.text(String(b.rest), 0, -18, 15, '#fff');
+    c.restore();
+  }
+  prop(p) {
+    const c = this.c; c.save(); c.translate(p.x, p.y);
+    if (p.kind === 'trap') { c.translate(0, -3); c.scale(0.72, 0.72); ICON.trap(c); if (p.trig ? this.time * 12 % 2 < 1 : p.arm > 0 && this.time * 4 % 2 < 1) ell(c, -12, 0, 3, 3, '#ff2d3b'); if (p.team >= 0) ell(c, 14, 6, 3, 3, TEAM[p.team].main); } else if (p.kind === 'barrel') {
+      if (p.trig) c.translate(rand(-1.5, 1.5), 0);
+      box(c, -10, -13, 20, 23, 5, '#e2392f', INK, 1.8); box(c, -10, -7, 20, 3, 0, '#8d99a3', INK, 1); box(c, -10, 3, 20, 3, 0, '#8d99a3', INK, 1); poly(c, [[1, -4], [-4, 1], [0, 1], [-1, 4], [4, -1], [0, -1]], '#ffd23f', null);
+    } else { c.translate(0, -4); if (p.id) { const f = this.sim.s.hams.find((h) => !h.dead && h.team !== p.team); if (f && f.x < p.x) c.scale(-1, 1); } ICON.sentry(c); ell(c, -2, -2, 2.6, 2.6, TEAM[p.team].main); }
+    c.restore();
+  }
+  crate(q) {
+    const c = this.c; c.save(); c.translate(q.x, q.y);
+    if (q.chute) { for (const x of [-16, 0, 16]) poly(c, [[x, -34], [0, -8]], null, INK, 1, false); c.beginPath(); c.ellipse(0, -34, 22, 17, 0, Math.PI, 0); c.quadraticCurveTo(14, -38, 7, -34); c.quadraticCurveTo(0, -38, -7, -34); c.quadraticCurveTo(-14, -38, -22, -34); c.fillStyle = '#ff7eb6'; c.fill(); c.strokeStyle = INK; c.lineWidth = 1.6; c.stroke(); } else c.translate(0, Math.sin(this.time * 3 + q.id) * 0.8);
+    box(c, -11, -11, 22, 20, 3, q.item === 'heal' ? '#fff' : '#d49a56', INK, 1.8);
+    if (q.item === 'heal') { c.scale(0.55, 0.55); c.translate(0, -1); ICON.heart(c); } else { c.scale(0.5, 0.5); ICON[q.item](c); }
+    c.restore();
+  }
+  flying(p) {
+    const c = this.c; c.save(); c.translate(p.x, p.y);
+    const a = Math.atan2(p.vy, p.vx);
+    if (p.w === 'bazooka') { c.rotate(a); poly(c, [[-9, -4], [3, -4.5], [10, 0], [3, 4.5], [-9, 4]], '#2f2a26'); poly(c, [[-7, -1], [6, 0]], null, '#fff', 1.6, false); if (Math.random() < 0.7) this.puff(1, p.x, p.y, { v: [0, 0.4], r: [2, 5], t: [16, 34], col: ['rgba(255,255,255,.7)'], grow: 0.1 }); } else {
+      const W = WEAPONS[p.w]; const k = W.size || 0.7;
+      c.save(); if (W.draw) W.draw(c, p, this); else { c.scale(k, k); if (W.upright) c.translate(0, -6); else c.rotate(p.rest ? 0 : (p.x + p.age * p.dir * 2) * 0.09); ICON[W.face || p.w](c); } c.restore();
+      if (p.fuse > 0 && !W.hideFuse) this.text(String(Math.ceil(p.fuse / 60)), 0, -18, 17, p.fuse < 70 ? '#ff4b55' : '#fff');
+    }
+    c.restore();
+  }
+
+  /** Aim line, blast preview and targets, for whoever's turn it is. */
+  guides(c, ui) {
+    const { sim } = this; const s = sim.s; const h = sim.active; const W = WEAPONS[s.weapon];
+    if (s.phase !== 'play' || s.pilot || !h || h.dead || s.rope || s.drill || !W) return;
+    const dx = dcos(s.aim); const dy = -dsin(s.aim); const ok = sim.canUse(s.weapon);
+    c.globalAlpha = ok ? 1 : 0.35;
+    if (W.kind === 'throw') {
+      const long = h.role === 'gunner' ? 62 : 24; const p = ui.power || s.power || 70; const v = (W.speed * p) / 100;
+      let x = h.x + dx * 16; let y = h.y - 3 + dy * 16; let vx = dx * v; let vy = dy * v;
+      const wind = W.wind ? sim.wind * 0.0042 * (h.role === 'sniper' ? 0.5 : 1) : 0;
+      for (let i = 1; i <= long; i++) { vy += sim.gravity; vx += wind; x += vx; y += vy; if (i % 3 === 0) ell(c, x, y, 4 - (i / long) * 2, 4 - (i / long) * 2, '#fff', INK, 1.2); }
+      if (s.power > 0) { c.save(); c.translate(h.x, h.y - 3); c.rotate(-(s.aim * Math.PI) / 1800); const q = s.power / 100; const g = c.createLinearGradient(20, 0, 110, 0); g.addColorStop(0, '#ffe14d'); g.addColorStop(1, '#ff3b30'); poly(c, [[20, -2], [20 + 90 * q, -2 - 9 * q], [20 + 90 * q, 2 + 9 * q], [20, 2]], g, INK, 1.6); c.restore(); }
+    } else if (W.kind === 'aim') {
+      const n = W.reach || (h.role === 'gunner' ? 460 : 190);
+      const d = sim.T.ray(h.x + dx * 16, h.y + dy * 16, dx, dy, n); const e = d < 0 || W.through ? n : d;
+      for (let i = 24; i < e; i += 14) ell(c, h.x + dx * i, h.y - 3 + dy * i, 2.6, 2.6, '#fff', INK, 1.1);
+      if (s.weapon === 'rope' && d >= 0) ell(c, h.x + dx * (d + 16), h.y + dy * (d + 16), 7, 7, '#8fdc62', INK, 2);
+    } else if (W.kind === 'use') {
+      const r = W.ring; if (r) { c.setLineDash([8, 8]); ell(c, h.x, h.y, r, r, 'rgba(255,255,255,.14)', '#fff', 2.4); c.setLineDash([]); }
+    } else if (W.reachRing) { c.setLineDash([8, 8]); ell(c, h.x, h.y, W.reachRing, W.reachRing, 'rgba(255,255,255,.1)', '#fff', 2); c.setLineDash([]); }
+    c.globalAlpha = 1;
+    const t = this.target;
+    if (t && W.kind === 'target' && ui.mine) {
+      if (s.weapon === 'plank') { const good = sim.plankOk(t.x, t.y, ui.angle); c.globalAlpha = 0.75; plankPaint(c, t.x, t.y, ui.angle); c.globalAlpha = 1; if (!good) { c.save(); c.translate(t.x, t.y); c.rotate((-ui.angle * Math.PI) / 1800); box(c, -48, -6, 96, 12, 2, 'rgba(255,45,59,.6)', null); c.restore(); } } else {
+        const good = !W.fits || W.fits(sim, t.x, t.y); const col = good ? '#fff' : '#ff4b55'; const r = 17 + Math.sin(this.time * 6) * 2; ell(c, t.x, t.y, r, r, null, INK, 6); ell(c, t.x, t.y, r, r, null, col, 3);
+        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) poly(c, [[t.x + a * 9, t.y + b * 9], [t.x + a * 26, t.y + b * 26]], null, col, 3, false);
+      }
+    }
+  }
+
+  particles(c, f) {
+    for (const p of this.parts) {
+      p.life -= p.k * f; if (p.life <= 0) continue;
+      p.vy += p.g * f; p.x += p.vx * f; p.y += p.vy * f; p.r = Math.max(0.2, p.r + p.grow * f);
+      c.globalAlpha = p.soft ? p.life * 0.35 : Math.min(1, p.life * 2);
+      if (p.col === 'line') poly(c, [[p.x, p.y], [p.x2, p.y2]], null, '#fff7b0', 3, false);
+      else if (p.col === 'ring') { c.beginPath(); c.arc(p.x, p.y, p.r * 1.6, 0, 7); c.strokeStyle = '#fff'; c.lineWidth = 6 * p.life; c.stroke(); } else { c.fillStyle = p.col; c.beginPath(); c.arc(p.x, p.y, p.r, 0, 7); c.fill(); }
+    }
+    c.globalAlpha = 1; this.parts = this.parts.filter((p) => p.life > 0);
+  }
+}
