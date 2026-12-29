@@ -31,6 +31,9 @@ function hiss(f0, f1, len, vol = 0.4, type = 'lowpass', at = 0) {
   s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + len);
 }
 export const SFX = {
+  fx: (e) => { if (e.sfx && e.sfx !== 'fx') SFX[e.sfx]?.(e); }, boing: () => tone(180, 640, 0.22, 'sine', 0.35), coat: () => hiss(900, 300, 0.12, 0.2),
+  ignite: () => hiss(400, 2400, 0.5, 0.35, 'bandpass'), burn: () => hiss(3000, 900, 0.25, 0.3, 'bandpass'), puff: () => tone(200, 500, 0.12, 'sine', 0.2),
+  foam: () => { hiss(2400, 900, 0.05, 0.4, 'bandpass'); tone(500, 900, 0.05, 'square', 0.07); }, toast: () => { tone(1300, 1300, 0.12, 'triangle', 0.25); hiss(600, 2600, 0.25, 0.25, 'bandpass'); },
   boom: (e) => { const k = Math.min(1.5, (e.r || 40) / 50); hiss(1800, 60, 0.5 + 0.4 * k, 0.55 + 0.2 * k); tone(130, 32, 0.45 * k + 0.2, 'sine', 0.8); },
   throw: () => { hiss(500, 2600, 0.22, 0.25, 'bandpass'); tone(260, 520, 0.12, 'triangle', 0.15); },
   shot: () => { hiss(4000, 500, 0.09, 0.4); tone(700, 180, 0.08, 'square', 0.12); },

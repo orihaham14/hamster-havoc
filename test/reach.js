@@ -1,4 +1,4 @@
-import { standing } from '../next/js/sim/maps.js';
+import { standing } from '../js/sim/maps.js';
 
 /** Walks, jumps and rides everywhere from hamster 0. Returns the standing spots it can never get to, without digging or items. */
 export function unreached(sim) {

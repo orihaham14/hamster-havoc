@@ -38,6 +38,7 @@
   </section>
   <h3>Map</h3>
   <section id="maps" class="maps"></section>
+  <p id="map-text"></p>
   <section id="teams" class="teams"></section>
 </main>
 
@@ -51,8 +52,8 @@
   <div id="banner" role="status"></div>
   <div id="notice" role="status" hidden></div>
   <div id="pads">
-    <div class="move"><button id="p-left" class="pad" aria-label="Walk left"><svg viewBox="0 0 24 24"><path d="M16 4 6 12l10 8z"/></svg></button><button id="p-right" class="pad" aria-label="Walk right"><svg viewBox="0 0 24 24"><path d="m8 4 10 8-10 8z"/></svg></button></div>
-    <div class="reel"><button id="p-up" class="pad s" aria-label="Climb the rope"><svg viewBox="0 0 24 24"><path d="m4 16 8-10 8 10z"/></svg></button><button id="p-down" class="pad s" aria-label="Slide down the rope"><svg viewBox="0 0 24 24"><path d="m4 8 8 10 8-10z"/></svg></button></div>
+    <div class="move"><button id="p-left" class="pad" aria-label="Walk left"><svg viewBox="0 0 24 24"><path d="M16 4 6 12l10 8z"/></svg></button><button id="p-right" class="pad" aria-label="Walk right"><svg viewBox="0 0 24 24"><path d="m8 4 10 8-10 8z"/></svg></button><button id="p-use" class="pad s use" hidden></button></div>
+    <div class="reel"><button id="p-up" class="pad s" aria-label="Aim higher"><svg viewBox="0 0 24 24"><path d="m4 16 8-10 8 10z"/></svg></button><button id="p-down" class="pad s" aria-label="Aim lower"><svg viewBox="0 0 24 24"><path d="m4 8 8 10 8-10z"/></svg></button></div>
     <div class="acts">
       <button id="p-extra" class="pad s"></button>
       <button id="p-weapon" class="pad" aria-label="Choose weapon"><img alt=""><em></em></button>
@@ -60,6 +61,7 @@
       <button id="p-fire" class="pad fire">Fire</button>
     </div>
   </div>
+  <canvas id="mini" hidden aria-label="Mini-map. Tap to look there."></canvas>
   <div id="arsenal" hidden></div>
 </div>
 
