@@ -192,7 +192,9 @@ const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 function goOnline(host, code) {
   leave();
   online = { host, me: host ? 0 : 1, code, here: false, ready: false, theirs: null, epoch: 0, parts: null };
-  link = new Link({ code, host, onMessage: hear, onPeer: met, onStatus: (up) => { if (online) { online.here = up; if (!up) online.ready = false; if (match) notice(); refresh(); } } });
+  link = new Link({ code, host, onMessage: hear, onPeer: met, onStatus: (up) => { if (online) { online.here = up; if (!up) online.ready = false; if (match) notice(); refresh(); } },
+    onOld: (mine) => { if (online && !online.here) { online.fail = mine ? 'This tablet has an older copy of the game. Refresh the page.' : 'The other tablet has an older copy of the game. Refresh the page there.'; refresh(); } } });
+  const mine = online; if (!host) setTimeout(() => { if (online === mine && !online.here && !online.fail) { online.fail = 'Still looking. Check the letters, and refresh the page on both tablets.'; refresh(); } }, 20000);
   link.open().catch(() => { if (online) { online.fail = window.claude ? 'Could not connect. Here, both players must be signed in to Claude and invited to this page.' : 'Could not connect. Check the internet and try again.'; refresh(); } });
   openSetup();
 }
@@ -400,7 +402,7 @@ addEventListener('resize', () => view?.resize());
 
 $('b-local').onclick = () => { leave(); openSetup(); };
 $('b-create').onclick = () => goOnline(true, Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => LETTERS[b % LETTERS.length]).join(''));
-$('join').onsubmit = (e) => { e.preventDefault(); const c = $('code').value.toUpperCase().replace(/[^A-Z]/g, ''); $('code').blur(); if (c.length === 4) goOnline(false, c); else { $('code').value = ''; $('code').placeholder = '4 letters'; } };
+$('join').onsubmit = (e) => { e.preventDefault(); const c = $('code').value.toUpperCase().replace(/[^A-Z]/g, ''); $('code').blur(); if (c.length === 4) goOnline(false, c); else { $('code').value = ''; $('code').placeholder = '4 English letters'; } };
 $('b-rejoin').onclick = () => goOnline(false, store.get('room').code);
 $('b-resume').onclick = () => { const v = store.get('save'); try { begin({ cfg: cleanCfg(v.cfg), saved: v.s }); } catch { store.set('save', null); match = view = null; show('home'); } };
 $('b-how').onclick = howTo; $('b-menu').onclick = menu; $('b-back').onclick = quit;

@@ -1,0 +1,24 @@
+# Joins a game by room code over the real public services, one route at a time.
+name: Online play
+on:
+  workflow_dispatch:
+  push:
+    paths: [js/net.js, tools/online.cjs, .github/workflows/online.yml]
+permissions:
+  contents: read
+jobs:
+  join:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mode: direct }
+          - { mode: relay, relay: 'wss://broker.emqx.io:8084/mqtt' }
+          - { mode: relay, relay: 'wss://broker.hivemq.com:8884/mqtt' }
+          - { mode: both }
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save playwright && npx playwright install --with-deps --only-shell chromium
+      - run: node server.js & sleep 2; node tools/online.cjs ${{ matrix.mode }} http://localhost:8080/ ${{ matrix.relay }}

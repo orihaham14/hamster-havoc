@@ -1,6 +1,7 @@
 // Two ways to reach the other tablet, behind the same three calls:
 //   Claude room  - when the page is opened as a Claude artifact
-//   PeerJS       - when the page is hosted anywhere else (direct tablet to tablet)
+//   Web          - when the page is hosted anywhere else: a direct line between the
+//                  tablets (PeerJS), and public MQTT relays for networks that block it
 // A test transport joins two tabs of one browser: add ?net=tab to the address.
 
 import { RULES } from './sim/rules.js';
@@ -26,6 +27,61 @@ function loadPeer() {
   if (window.Peer) return Promise.resolve();
   return new Promise((ok, no) => { const s = document.createElement('script'); s.src = new URL('../vendor/peerjs.min.js', import.meta.url); s.onload = ok; s.onerror = () => no(new Error('Could not load the connection library')); document.head.append(s); });
 }
+// ---- relay: a tiny MQTT 3.1.1 client, just enough to pass notes through a public broker ----
+
+const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const bytes = (t) => new TextEncoder().encode(t);
+const str = (t) => { const b = bytes(t); return [b.length >> 8, b.length & 255, ...b]; };
+function packet(head, ...parts) {
+  let n = parts.reduce((a, p) => a + p.length, 0); const len = [];
+  do { let b = n % 128; n = Math.floor(n / 128); if (n) b |= 128; len.push(b); } while (n);
+  const out = new Uint8Array(1 + len.length + parts.reduce((a, p) => a + p.length, 0));
+  out[0] = head; out.set(len, 1); let at = 1 + len.length; for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+}
+/** Cuts whole packets off the front of `buf`; returns what is left over. */
+function unpack(buf, each) {
+  for (;;) {
+    let n = 0; let at = 1; let shift = 1; let b;
+    do { if (at >= buf.length || at > 4) return buf; b = buf[at++]; n += (b & 127) * shift; shift *= 128; } while (b & 128);
+    if (buf.length < at + n) return buf;
+    each(buf[0], buf.subarray(at, at + n)); buf = buf.subarray(at + n);
+  }
+}
+function relay(url, topic, on) {
+  let ws; let ready = false; let closed = false; let ping; let wait = 1000; let again;
+  const join = () => {
+    let rest = new Uint8Array(0);
+    const w = ws = new WebSocket(url, 'mqtt'); w.binaryType = 'arraybuffer';
+    w.onopen = () => w.send(packet(0x10, str('MQTT'), [4, 2, 0, 60], str(`hh${uid()}`)));
+    w.onmessage = (e) => {
+      const b = new Uint8Array(e.data); const all = new Uint8Array(rest.length + b.length); all.set(rest); all.set(b, rest.length);
+      rest = unpack(all, (head, body) => {
+        if (head >> 4 === 2) { if (body[1]) { w.close(); return; } w.send(packet(0x82, [0, 1], str(topic), [0])); }
+        else if (head >> 4 === 9) { ready = true; wait = 1000; }
+        else if (head >> 4 === 3) { let m; try { m = JSON.parse(new TextDecoder().decode(body.subarray(2 + (body[0] << 8) + body[1]))); } catch { return; } on(m); }
+      });
+    };
+    w.onclose = () => { ready = false; clearInterval(ping); if (!closed) { again = setTimeout(join, wait); wait = Math.min(wait * 2, 15000); } };
+    ping = setInterval(() => { if (w.readyState === 1) w.send(packet(0xc0)); }, 25000);
+  };
+  join();
+  return { send: (t) => { if (ready && ws.readyState === 1) ws.send(packet(0x30, str(topic), bytes(t))); }, close: () => { closed = true; clearTimeout(again); clearInterval(ping); ws.close(); } };
+}
+
+/** The direct line when it works, the relays whenever it does not. Link sorts
+ *  out repeats, so moving between the two in mid-match is safe. */
+function webTransport(code, on, onOld) {
+  let direct; let heard = 0; let closed = false;
+  peerTransport(code, (d) => { heard = Date.now(); on(d); }, window.HH_PEER || {}).then((t) => { if (closed) t.close(); else direct = t; }, () => {});
+  const seen = (m) => { if (!m || typeof m !== 'object') return; if (m.v === RULES.version) on(m.d); else if (Number.isFinite(m.v)) onOld?.(m.v > RULES.version); };
+  const relays = (window.HH_RELAYS || RELAYS).map((u) => relay(u, `hamster-havoc/${code.toLowerCase()}`, seen));
+  return {
+    send: (d) => { direct?.send(d); if (Date.now() - heard > 2500) { const t = JSON.stringify({ v: RULES.version, d }); for (const r of relays) r.send(t); } },
+    close: () => { closed = true; direct?.close(); for (const r of relays) r.close(); },
+  };
+}
+
 /** The first one in claims the room's address; the second one calls it. If
  *  either drops out, the other goes back to claiming, so both can return. */
 async function peerTransport(code, on, opts) {
@@ -58,8 +114,8 @@ async function peerTransport(code, on, opts) {
  * drop messages. Everything unacknowledged is sent again.
  */
 export class Link {
-  constructor({ code, host, onMessage, onPeer, onStatus }) {
-    Object.assign(this, { code, host, onMessage, onPeer, onStatus });
+  constructor({ code, host, onMessage, onPeer, onStatus, onOld }) {
+    Object.assign(this, { code, host, onMessage, onPeer, onStatus, onOld });
     this.sid = uid(); this.peer = null; this.seen = 0; this.up = false; this.reset();
   }
   reset() { this.out = []; this.seq = 0; this.got = 0; this.early = new Map(); }
@@ -68,7 +124,7 @@ export class Link {
     const on = (m) => { if (!this.closed) this.receive(m); };
     const q = new URLSearchParams(location.search);
     if (q.get('net') === 'tab') this.tp = tabTransport(this.code, on);
-    else this.tp = (await roomTransport(this.code, on)) || (await peerTransport(this.code, on, window.HH_PEER || {}));
+    else this.tp = (await roomTransport(this.code, on)) || webTransport(this.code, on, this.onOld);
     if (this.closed) { this.tp.close(); return; }
     this.timer = setInterval(() => this.beat(), 700);
     this.beat();
