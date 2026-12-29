@@ -7,7 +7,7 @@ const srv = http.createServer((q, r) => { let f = path.join(root, q.url.split('?
 srv.listen(0, async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1000, height: 640 } });
   p.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
-  await p.goto(`http://localhost:${srv.address().port}/next/?debug`); await p.waitForTimeout(600);
+  await p.goto(`http://localhost:${srv.address().port}/?debug`); await p.waitForTimeout(600);
   await p.click('#b-local'); await p.waitForTimeout(300); if (process.env.MAP) await p.click(`[data-map="${process.env.MAP}"]`); await p.click('#b-start'); await p.waitForTimeout(1200);
   const dir = `/tmp/weapon-${w}`; fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const start = await p.evaluate(([w, a, pow, dx, dy, joy]) => {

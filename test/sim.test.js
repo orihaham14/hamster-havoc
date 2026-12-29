@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { unreached } from './reach.js';
+import { MAPS } from '../js/sim/maps.js';
+import { FOAM } from '../js/sim/terrain.js';
 import { Sim } from '../js/sim/sim.js';
 import { MAP_IDS } from '../js/sim/maps.js';
 import { DEFAULT_TEAM, WEAPONS, ROLES, CORE } from '../js/sim/data.js';
@@ -17,9 +20,11 @@ function player(seed) {
     if (rand() < 0.04) out.push(['m', Math.floor(rand() * 3) - 1]);
     if (rand() < 0.02) out.push(['v', Math.floor(rand() * 3) - 1]);
     if (rand() < 0.01) out.push(['j']);
+    if (sim.usable() && rand() < 0.05) out.push(['u']);
+    if (s.pilot && rand() < 0.1) out.push(rand() < 0.1 ? ['x'] : ['t', Math.floor(rand() * 3600)]);
     if (!s.moved && rand() < 0.02) out.push(['s', Math.floor(rand() * s.hams.length)]);
     if (rand() < 0.02) {
-      const h = sim.active; const all = [...CORE, ROLES[h.role].sig, ...h.items];
+      const h = sim.active; const all = [...CORE, ROLES[h.role].sig, ...h.items, ...h.items, ...Object.keys(s.stock[s.team])];
       const w = all[Math.floor(rand() * all.length)];
       out.push(['w', w]);
       if (sim.canUse(w)) used.add(w);
@@ -33,7 +38,8 @@ function player(seed) {
 const used = new Set();
 for (const map of MAP_IDS) {
   test(`${map}: two devices agree on a full match, and a rejoin stays in step`, () => {
-    const c = cfg(map, 77 + map.length, ['cage', 'castle', 'meadow', 'canyon'].includes(map) ? 8 : 4);
+    const c = cfg(map, 77 + map.length, ['bigkitchen', 'cage', 'castle', 'meadow', 'canyon'].includes(map) ? 8 : 4);
+    if (map.length % 2) for (const q of c.teams) q.roles = DEFAULT_TEAM.slice().reverse().slice(0, c.size);
     const a = new Sim(c); let b = new Sim(c);
     assert.equal(a.s.hams.length, c.size * 2);
     for (const h of a.s.hams) assert.ok(a.T.fits(h.x, h.y, 11), 'spawn is clear');
@@ -56,12 +62,54 @@ for (const map of MAP_IDS) {
   });
 }
 test('every weapon was used across the matches', () => {
-  const all = Object.keys(WEAPONS).filter((w) => !used.has(w));
+  const all = Object.keys(WEAPONS).filter((w) => !used.has(w) && !WEAPONS[w].hidden);
   assert.deepEqual(all, []);
 });
 test('junk commands from the network are harmless', () => {
   const s = new Sim(cfg('meadow', 5));
-  const junk = [null, 5, 'm', ['m', 'x'], ['a', NaN, {}], ['f'], ['f', {}, [], null, 'q', 1e99], ['w', '__proto__'], ['w', 'constructor'], ['s', -1], ['s', '__proto__'], ['s', 99], ['zz']];
+  const junk = [null, 5, 'm', ['m', 'x'], ['a', NaN, {}], ['t', 'q'], ['x', 1], ['u', {}], ['f'], ['f', {}, [], null, 'q', 1e99], ['w', '__proto__'], ['w', 'constructor'], ['s', -1], ['s', '__proto__'], ['s', 99], ['zz']];
   for (const j of junk) s.step([j]);
   assert.ok(Number.isFinite(s.active.x));
 });
+
+const run = (sim, n) => { for (let i = 0; i < n; i++) sim.step(); };
+/** A match where the active hamster stands on open floor, holding one item. */
+function lab(item) {
+  const sim = new Sim(cfg('bigkitchen', 4)); const s = sim.s; const h = sim.active;
+  s.props = []; s.crates = []; s.bowls = [];
+  s.hams.filter((o) => o !== h).forEach((o, i) => { o.x = 1300 + i * 30; o.y = 1528; o.ground = true; });
+  Object.assign(h, { x: 2250, y: 1528, ground: true, items: [item], role: 'gunner' }); s.weapon = item;
+  return { sim, s, h };
+}
+test('a paper plane turns toward the finger, and popping it hands the clock back', () => {
+  const { sim, s } = lab('plane');
+  sim.step([['f', 100, 100, 3, 0, 0]]); assert.ok(s.pilot);
+  sim.step([['t', 450]]); run(sim, 12);
+  const p = s.shotsFlying[0]; assert.equal(p.a, 450); assert.ok(p.vx > 2.8 && p.vy < -2.8);
+  sim.step([['t', 0]]); run(sim, 25); assert.equal(p.a, 0);
+  sim.step([['x']]); assert.equal(s.pilot, 0); assert.ok(s.timer <= 300); assert.equal(s.shotsFlying.length, 0);
+});
+test('foam becomes ground, never traps a hamster inside it, and fire makes it explode', () => {
+  const { sim, s, h } = lab('foam'); const foe = s.hams.find((o) => o.team !== h.team);
+  foe.x = 2400; const hp = foe.hp;
+  s.foams.push({ x: 2400, y: 1520, n: 0 }); run(sim, 60);
+  const count = () => sim.T.mask.reduce((a, v) => a + (v === FOAM ? 1 : 0), 0);
+  const before = count(); assert.ok(before > 3000); assert.ok(sim.T.fits(foe.x, foe.y, 11)); assert.equal(foe.hp, hp);
+  sim.flame(2340, 1500, 0.5, 0, 2); run(sim, 200);
+  assert.ok(count() < before / 2, 'most of it blew up'); assert.ok(foe.hp < hp);
+});
+test('fire hurts once per turn and goes out', () => {
+  const { sim, s, h } = lab('chili'); const foe = s.hams.find((o) => o.team !== h.team); foe.x = 2500; foe.y = 1528;
+  for (let i = -3; i < 4; i++) sim.flame(2500 + i * 8, 1535, 0, 0, 3);
+  run(sim, 120); assert.equal(foe.hp, foe.max - 15);
+  for (let i = 0; i < 4; i++) { sim.step([['e']]); while (s.phase === 'settle') sim.step(); }
+  assert.equal(s.flames.length, 0);
+});
+for (const id of MAP_IDS.filter((m) => MAPS[m].big)) {
+  test(`${id}: a hamster can get almost everywhere on foot`, () => {
+    for (const seed of [1, 2, 3, 4]) { const sim = new Sim(cfg(id, seed)); const lost = unreached(sim).length; assert.ok(lost < 80, `seed ${seed}: ${lost} spots cannot be reached`); }
+  });
+  if (!MAPS[id].sides) test(`${id}: everyone starts near an enemy`, () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) for (const size of [1, 4, 8]) { const { hams } = new Sim(cfg(id, seed, size)).s; for (const h of hams) assert.ok(hams.some((o) => o.team !== h.team && Math.hypot(o.x - h.x, o.y - h.y) < 1000), `seed ${seed} size ${size}`); }
+  });
+}

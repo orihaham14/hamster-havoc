@@ -3,6 +3,8 @@
 //   PeerJS       - when the page is hosted anywhere else (direct tablet to tablet)
 // A test transport joins two tabs of one browser: add ?net=tab to the address.
 
+import { RULES } from './sim/rules.js';
+
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 async function roomTransport(code, on) {
@@ -15,7 +17,7 @@ async function roomTransport(code, on) {
 }
 
 function tabTransport(code, on) {
-  const ch = new BroadcastChannel(`hh-${code}`);
+  const ch = new BroadcastChannel(`hh${RULES.version}-${code}`);
   ch.onmessage = (e) => on(e.data);
   return { send: (o) => ch.postMessage(o), close: () => ch.close() };
 }
@@ -28,7 +30,7 @@ function loadPeer() {
  *  either drops out, the other goes back to claiming, so both can return. */
 async function peerTransport(code, on, opts) {
   await loadPeer();
-  const id = `hamster-havoc-${code.toLowerCase()}`;
+  const id = `hamster-havoc-${RULES.version}-${code.toLowerCase()}`;
   let peer; let conn; let closed = false; let timer;
   const use = (c) => { conn = c; c.on('data', on); const gone = () => { if (conn === c) { conn = null; retry(); } }; c.on('close', gone); c.on('error', gone); };
   const retry = (ms = 1200) => { clearTimeout(timer); if (!closed) timer = setTimeout(claim, ms); };

@@ -1,5 +1,11 @@
 // Every picture in the game is drawn here in code, so there are no image files.
 
+import { INK, ell, poly, box, line } from './draw.js';
+import { WEAPONS } from './sim/weapons/index.js';
+import { MAPS } from './sim/maps/index.js';
+import { FOAM_GAP, FOAM, WOOD, ICE, BOUNCE, HONEY } from './sim/terrain.js';
+
+export { ell, poly, box };
 export const TEAM = [
   { main: '#ff5d3b', dark: '#b8321a', light: '#ffb199' },
   { main: '#1f8fff', dark: '#0d549e', light: '#9fd2ff' },
@@ -8,65 +14,11 @@ const FUR = {
   gunner: ['#e2a04f', '#fff0d2'], medic: ['#f6e7cf', '#ffffff'], engineer: ['#c98645', '#ffe7bf'], digger: ['#8d6242', '#e9cfa9'],
   scout: ['#f0bd68', '#fff4db'], sniper: ['#8f8a86', '#e8e2da'], bomber: ['#5b4a45', '#d9c2ad'], guard: ['#b97a56', '#f4d8b9'],
 };
-const INK = '#2b1a14';
-
-export function ell(c, x, y, rx, ry, fill, stroke = INK, w = 1.4, rot = 0) {
-  c.beginPath(); c.ellipse(x, y, rx, ry, rot, 0, 7);
-  if (fill) { c.fillStyle = fill; c.fill(); }
-  if (stroke) { c.strokeStyle = stroke; c.lineWidth = w; c.stroke(); }
-}
-export function poly(c, pts, fill, stroke = INK, w = 1.4, close = true) {
-  c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
-  if (close) c.closePath();
-  if (fill) { c.fillStyle = fill; c.fill(); }
-  if (stroke) { c.strokeStyle = stroke; c.lineWidth = w; c.lineJoin = c.lineCap = 'round'; c.stroke(); }
-}
-export function box(c, x, y, w, h, r, fill, stroke = INK, lw = 1.4) {
-  c.beginPath(); c.roundRect(x, y, w, h, r);
-  if (fill) { c.fillStyle = fill; c.fill(); }
-  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
-}
-const line = (c, pts, col, w) => poly(c, pts, null, col, w, false);
-
-const acorn = (c, x, y, k = 1, nut = '#c47a2c') => {
-  c.save(); c.translate(x, y); c.scale(k, k);
-  ell(c, 0, 2, 6, 7, nut); ell(c, -2, 1, 1.4, 3, '#eab36a', null);
-  c.beginPath(); c.ellipse(0, -2, 7.4, 4.6, 0, Math.PI, 0); c.closePath(); c.fillStyle = '#7a4a22'; c.fill(); c.strokeStyle = INK; c.lineWidth = 1.4; c.stroke();
-  line(c, [[0, -6], [1, -10]], INK, 2); c.restore();
-};
-const walnut = (c, x, y, k, col, hi) => {
-  c.save(); c.translate(x, y); c.scale(k, k);
-  ell(c, 0, 0, 9, 8, col); ell(c, -3, -3, 2.6, 1.8, hi, null);
-  c.beginPath(); c.moveTo(0, -8); c.bezierCurveTo(4, -3, -4, 3, 0, 8); c.moveTo(-5, -4); c.quadraticCurveTo(-3, 0, -5, 4); c.moveTo(5, -4); c.quadraticCurveTo(3, 0, 5, 4);
-  c.strokeStyle = INK; c.lineWidth = 1.1; c.stroke(); c.restore();
-};
-const tube = (c, x, y, w, h, col, tip) => { box(c, x, y, w, h, 2, col); if (tip) box(c, x + w - 4, y - 1.5, 5, h + 3, 1.5, tip); };
-
-/** Weapon pictures: about 32 units wide, pointing right, centred on 0,0. */
+/** Pictures that are not weapons. Each weapon brings its own `icon`. */
 export const ICON = {
-  bazooka(c) { tube(c, -14, -5, 27, 9, '#5fa845', '#ffd23f'); box(c, -5, 3, 5, 8, 1.5, '#7a4a22'); ell(c, -13, -0.5, 3, 5.5, '#3f7a2d'); },
-  grenade(c) { acorn(c, 0, 1, 1.35); },
-  bat(c) { poly(c, [[-13, 1], [-3, -4], [13, -6], [15, 0], [12, 6], [-3, 4]], '#ff8a2a'); line(c, [[2, -5], [4, -1]], '#c75d10', 1.4); line(c, [[8, 5], [7, 1]], '#c75d10', 1.4); line(c, [[-12, 1], [-17, -4]], '#4fa03a', 3); line(c, [[-12, 1], [-18, 2]], '#4fa03a', 3); },
-  shovel(c) { line(c, [[-15, 0], [4, 0]], INK, 5); line(c, [[-15, 0], [4, 0]], '#b87a3e', 2.6); poly(c, [[3, -6], [12, -6], [17, 0], [12, 6], [3, 6]], '#c9d3da'); line(c, [[-15, -4], [-15, 4]], INK, 3); },
-  pea(c) { tube(c, -12, -4, 26, 6, '#7ed957'); box(c, -13, -5, 9, 9, 3, '#4f9c35'); for (const x of [-1, 5, 11]) ell(c, x, -1, 2.2, 2.2, '#d3ff9d', null); },
-  ball(c) { ell(c, 0, 0, 13, 13, 'rgba(150,225,255,.75)'); ell(c, 0, 0, 7, 13, null, 'rgba(43,26,20,.5)', 1); line(c, [[-13, 0], [13, 0]], 'rgba(43,26,20,.5)', 1); ell(c, 2, 3, 4.5, 4, '#ff4f4f'); line(c, [[2, -1], [4, -5]], INK, 1.5); ell(c, -5, -6, 3, 2, '#fff', null); },
-  walnut(c) { walnut(c, -6, 4, 0.75, '#b9803f', '#e8bd80'); walnut(c, 7, 4, 0.75, '#b9803f', '#e8bd80'); walnut(c, 0, -5, 0.9, '#cf9450', '#f0cd97'); },
-  rain(c) { ell(c, -5, -7, 7, 5, '#fff'); ell(c, 5, -7, 8, 6, '#fff'); box(c, -10, -8, 20, 5, 2.5, '#fff', null); acorn(c, -7, 6, 0.55); acorn(c, 1, 10, 0.55); acorn(c, 9, 5, 0.55); },
-  trap(c) { box(c, -14, 3, 28, 6, 2, '#c58b4c'); line(c, [[-10, 3], [-10, -5], [2, -5], [2, 3]], '#8d99a3', 2.4); poly(c, [[5, 3], [13, 3], [9, -5]], '#ffd23f'); ell(c, 9.5, 0.5, 1, 1, '#c99a12', null); },
-  plank(c) { c.save(); c.rotate(-0.25); box(c, -16, -4, 32, 8, 1.5, '#d49a56'); line(c, [[-11, -1], [6, -1]], '#a56d31', 1); line(c, [[-3, 2], [12, 2]], '#a56d31', 1); ell(c, -13, 0, 1, 1, INK, null); ell(c, 13, 0, 1, 1, INK, null); c.restore(); },
-  tube(c) { box(c, -14, -7, 28, 14, 6, '#ffd23f'); ell(c, 11, 0, 4, 7, '#5a3b22'); ell(c, -4, -3, 7, 1.6, '#fff3b0', null); line(c, [[-6, -7], [-6, 7]], 'rgba(43,26,20,.4)', 1.4); },
-  medkit(c) { box(c, -12, -8, 24, 17, 4, '#fff'); box(c, -2.5, -5, 5, 11, 1, '#ff4b55', null); box(c, -5.5, -2, 11, 5, 1, '#ff4b55', null); line(c, [[-5, -8], [-5, -12], [5, -12], [5, -8]], INK, 2); },
-  golden(c) { c.save(); c.globalAlpha *= 0.5; for (let i = 0; i < 8; i++) { c.rotate(Math.PI / 4); line(c, [[0, 12], [0, 16]], '#ffd23f', 2.6); } c.restore(); walnut(c, 0, 0, 1.25, '#ffc629', '#fff6bf'); },
-  storm(c) { for (const y of [-6, -2, 2]) box(c, -2, y, 17, 4, 1, '#8d99a3'); box(c, -13, -7, 13, 14, 3, '#5a6872'); box(c, -10, 6, 5, 7, 1.5, '#7a4a22'); ell(c, -6, 0, 3, 3, '#7ed957'); },
-  heal(c) { for (const [x, y, r] of [[-7, 2, 7], [7, 2, 7], [0, -4, 8]]) ell(c, x, y, r, r, '#bff5cf'); box(c, -8, 0, 16, 8, 3, '#bff5cf', null); box(c, -2, -7, 4, 12, 1, '#17a65b', null); box(c, -6, -3, 12, 4, 1, '#17a65b', null); },
-  sentry(c) { line(c, [[-8, 13], [0, 3], [8, 13]], INK, 4); line(c, [[-8, 13], [0, 3], [8, 13]], '#8d99a3', 1.8); box(c, -9, -8, 17, 12, 4, '#ffb42e'); tube(c, 6, -5, 10, 5, '#5a6872'); ell(c, -2, -2, 2.6, 2.6, '#ff4b55'); },
-  drill(c) { box(c, -14, -7, 13, 14, 3, '#ffb42e'); poly(c, [[-1, -8], [16, 0], [-1, 8]], '#c9d3da'); line(c, [[3, -6], [2, 6]], '#7f8d97', 1.6); line(c, [[8, -3.5], [7, 4]], '#7f8d97', 1.6); },
-  rope(c) { c.beginPath(); c.moveTo(-14, 11); c.bezierCurveTo(-4, 13, -9, -3, 2, -2); c.bezierCurveTo(10, -1, 6, -9, 12, -11); c.strokeStyle = INK; c.lineWidth = 5; c.stroke(); c.strokeStyle = '#5fa845'; c.lineWidth = 2.6; c.stroke(); ell(c, -4, 2, 5, 2.4, '#8fdc62', INK, 1.1, -0.7); ell(c, 8, -1, 5, 2.4, '#8fdc62', INK, 1.1, 0.6); },
-  rifle(c) { tube(c, -4, -3, 21, 4, '#5a6872'); poly(c, [[-16, -2], [-3, -4], [-1, 3], [-15, 8]], '#9a5f30'); box(c, -3, -9, 11, 4, 2, '#39444c'); },
-  keg(c) { box(c, -9, -10, 18, 21, 4, '#ff4b55'); for (const x of [-5, 1]) box(c, x, -10, 3.5, 21, 0, '#fff', null); box(c, -9, -10, 18, 21, 4, null); for (const [x, y] of [[-6, -11], [0, -13], [6, -11]]) ell(c, x, y, 4, 3.6, '#fff3c4', INK, 1.1); line(c, [[2, -15], [6, -19]], INK, 1.6); },
-  shield(c) { poly(c, [[0, -13], [12, -8], [10, 6], [0, 14], [-10, 6], [-12, -8]], '#1f8fff'); poly(c, [[0, -9], [0, 10], [-7, 4], [-8, -6]], '#9fd2ff', null); },
   heart(c) { c.beginPath(); c.moveTo(0, 10); c.bezierCurveTo(-18, -2, -9, -14, 0, -5); c.bezierCurveTo(9, -14, 18, -2, 0, 10); c.fillStyle = '#ff4b55'; c.fill(); c.strokeStyle = INK; c.lineWidth = 1.6; c.stroke(); },
 };
+for (const [id, w] of Object.entries(WEAPONS)) if (w.icon) ICON[id] = w.icon;
 const cache = new Map();
 export function iconURL(id, px = 96) {
   if (!cache.has(id)) {
@@ -129,35 +81,101 @@ export const THEMES = {
   cave: { sky: ['#2a1c33', '#5c3a4d'], far: ['#4d3247', '#3c2639'], soil: ['#7d5a4a', '#634338'], top: '#c39a64', top2: '#93693f', water: '#1f8a86', sun: null, shape: 'peaks' },
   lava: { sky: ['#3a1030', '#ff7a45'], far: ['#7a2740', '#571c38'], soil: ['#5c3a40', '#46292f'], top: '#a8544a', top2: '#7a3436', water: '#ff5a1f', sun: '#ffd58a', shape: 'peaks' },
   kitchen: { sky: ['#ffe9c4', '#ffd49a'], far: ['#fbc987', '#f2b56c'], soil: ['#b9713d', '#9c5a2c'], top: '#eeb374', top2: '#cf8b4a', water: '#58b7d8', sun: null, shape: 'tiles' },
+  bigkitchen: { sky: ['#ffe9c4', '#ffd49a'], far: ['#fbd3a0', '#f6c489'], soil: ['#b9713d', '#9c5a2c'], top: '#eeb374', top2: '#cf8b4a', water: '#58b7d8', sun: null, shape: 'tiles',
+    mats: { 4: ['#a9b8c2', '#e6eef3'], 5: ['#f3f7f9', '#ffffff'], 6: ['#7d8f9b', '#dfe8ed'], 7: ['#6f93a6', '#cfe6ef', 96], 8: ['#e8493c', '#ff9d8a'], 9: ['#6fb63c', '#b6ea7c'], 10: ['#ffc629', '#ffec9c'], 11: ['#2f86d6', '#9fd2ff'], 12: ['#cf9450', '#f2cd94'], 13: ['#a8653a', '#dc9c62'] } },
   sand: { sky: ['#19b5d8', '#c8f7f0'], far: ['#68d3cf', '#45bcc0'], soil: ['#eec277', '#d9a355'], top: '#ffe5a6', top2: '#dba65a', water: '#1486c9', sun: '#fffbe0', shape: 'clouds' },
   cage: { sky: ['#cfe3d2', '#f4f6df'], far: ['#b4cfbd', '#9dbdaa'], soil: ['#d9a867', '#bf8b4c'], top: '#f8dc9d', top2: '#d3a35a', water: '#5aa9c9', sun: null, shape: 'bars' },
   forest: { sky: ['#1f5a5c', '#a7dba0'], far: ['#2f7a63', '#22604f'], soil: ['#6d4a33', '#553725'], top: '#e8584f', top2: '#a8332f', water: '#2a7f8f', sun: '#f3ffd0', shape: 'hills' },
   candy: { sky: ['#ff8fc0', '#ffe6d1'], far: ['#ffadc9', '#ff94b8'], soil: ['#d99a5b', '#c07f42'], top: '#ff7eb6', top2: '#d64f90', water: '#6b3a24', sun: '#ffffff', shape: 'clouds' },
 };
+for (const [id, m] of Object.entries(MAPS)) if (m.colors) { THEMES[id] = m.colors; m.theme = id; }
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
-/** Paints a terrain mask. `k` shrinks it, for map thumbnails. */
+/** Look of the shared materials: [body, top edge, pattern]. A pattern is a tile size, or (x, y) => brightness. */
+const BASE_MATS = { [WOOD]: ['#d49a56', '#eebf82'], [FOAM]: ['#fff3cf', '#ffffff'], [ICE]: ['#a9dcf5', '#f2fcff', (x, y) => ((x + y) % 46 < 5 ? 1.12 : 1)], [BOUNCE]: ['#ff6fae', '#ffd0e4', (x) => (x % 22 < 11 ? 1 : 0.88)], [HONEY]: ['#f2a81d', '#ffe07a', (x, y) => ((x * 3 + y * 5) % 37 < 4 ? 1.12 : 1)] };
+/** Paints a terrain mask. `k` shrinks it, for map thumbnails and the mini-map. */
 export function paintTerrain(T, theme, k = 1) {
-  const th = THEMES[theme]; const W = Math.floor(T.w / k); const H = Math.floor(T.h / k);
+  const W = Math.floor(T.w / k); const H = Math.floor(T.h / k);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const c = cv.getContext('2d'); const img = c.createImageData(W, H); const d = img.data;
-  const a = rgb(th.soil[0]); const b = rgb(th.soil[1]); const g = rgb(th.top); const g2 = rgb(th.top2);
-  const depth = new Int16Array(W);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const p = y * k * T.w + x * k;
-    if (!T.mask[p]) { depth[x] = 0; continue; }
-    const z = depth[x]++ * k; const i = (y * W + x) * 4;
-    const h = (Math.imul((x >> 2) * 374761 + (y >> 2) * 668265, 1274126177) >>> 24) / 255;
-    const blot = Math.sin(x * k * 0.021 + Math.sin(y * k * 0.03) * 2) + Math.sin(y * k * 0.043 + x * k * 0.008);
-    const edge = 9 + Math.sin(x * k * 0.35) * 2.6 + Math.sin(x * k * 0.12) * 3;
-    let col = z < edge ? g : z < edge + 4 ? g2 : blot > 0.55 ? b : a;
-    let m = z < edge ? 1 - z * 0.012 : 1 - (y * k / T.h) * 0.24 + (h - 0.5) * 0.07;
-    const side = !T.mask[p + 3 * k] || !T.mask[p - 3 * k] || !T.mask[p + 4 * k * T.w];
-    if (side && z >= 3) m *= 0.62;
-    d[i] = col[0] * m; d[i + 1] = col[1] * m; d[i + 2] = col[2] * m; d[i + 3] = 255;
-  }
-  c.putImageData(img, 0, 0);
+  const p = painter(T, theme, k); const img = new ImageData(W, H);
+  for (let y = 0; y < H; y++) p(img, 0, y, 0, y, W);
+  cv.getContext('2d').putImageData(img, 0, 0);
   return cv;
+}
+/**
+ * Returns a function that paints one row of cells into an image. Rows of one
+ * strip must come top to bottom, because the grass depends on what is above.
+ */
+function painter(T, theme, k) {
+  const th = THEMES[theme]; const W = Math.floor(T.w / k); const m0 = T.mask;
+  const a = rgb(th.soil[0]); const b = rgb(th.soil[1]); const g = rgb(th.top); const g2 = rgb(th.top2);
+  const mats = []; for (const [i, [c, t, grid]] of Object.entries({ ...BASE_MATS, ...th.mats })) mats[i] = [rgb(c), rgb(t), grid || 0];
+  const depth = new Int16Array(W); const edges = new Float32Array(W); const wave = new Float32Array(W);
+  for (let x = 0; x < W; x++) { edges[x] = 9 + Math.sin(x * k * 0.35) * 2.6 + Math.sin(x * k * 0.12) * 3; wave[x] = x * k * 0.021; }
+  return (img, ix, iy, x0, y, n) => {
+    const d = img.data; const row = y * k * T.w; const s1 = Math.sin(y * k * 0.03) * 2; const s2 = y * k * 0.043;
+    for (let x = x0; x < Math.min(W, x0 + n); x++) {
+      const p = row + x * k; const v = m0[p];
+      if (!v) { depth[x] = 0; continue; }
+      const z = depth[x]++ * k; const i = ((iy * img.width) + ix + x - x0) * 4;
+      const side = !m0[p + 3 * k] || !m0[p - 3 * k] || !m0[p + 4 * k * T.w];
+      let col; let m; const mat = mats[v];
+      if (mat) {
+        col = z < 5 ? mat[1] : mat[0]; m = 1; if (side && z >= 3) m = 0.7;
+        if (typeof mat[2] === 'function') { if (z >= 5) m *= mat[2](x * k, y * k); } else if (mat[2] && z >= 5 && ((x * k) % mat[2] < 3 || (y * k) % mat[2] < 3)) m = 0.82;
+      } else {
+        const e = edges[x];
+        if (z < e) { col = g; m = 1 - z * 0.012; } else {
+          const h = (Math.imul((x >> 2) * 374761 + (y >> 2) * 668265, 1274126177) >>> 24) / 255;
+          col = z < e + 4 ? g2 : Math.sin(wave[x] + s1) + Math.sin(s2 + x * k * 0.008) > 0.55 ? b : a;
+          m = 1 - (y * k / T.h) * 0.24 + (h - 0.5) * 0.07;
+        }
+        if (side && z >= 3) m *= 0.62;
+      }
+      d[i] = col[0] * m; d[i + 1] = col[1] * m; d[i + 2] = col[2] * m; d[i + 3] = 255;
+    }
+  };
+}
+/** The painted ground, cut into tiles so that no single picture is too big for a tablet. */
+export class Land {
+  constructor(T, theme) {
+    this.theme = theme; this.tiles = []; const S = Land.SIZE; const paint = painter(T, theme, 1);
+    for (let y = 0; y < T.h; y += S) {
+      const strip = [];
+      for (let x = 0; x < T.w; x += S) { const cv = document.createElement('canvas'); cv.width = Math.min(S, T.w - x); cv.height = Math.min(S, T.h - y); strip.push({ x, y, cv, c: cv.getContext('2d') }); }
+      for (const t of strip) { const img = new ImageData(t.cv.width, t.cv.height); for (let j = 0; j < t.cv.height; j++) paint(img, 0, j, t.x, y + j, t.cv.width); t.c.putImageData(img, 0, 0); }
+      this.tiles.push(...strip);
+    }
+  }
+  /** Runs a drawing on every tile it could touch. */
+  at(x, y, r, fn) { for (const t of this.tiles) if (x + r > t.x && x - r < t.x + t.cv.width && y + r > t.y && y - r < t.y + t.cv.height) { t.c.save(); t.c.translate(-t.x, -t.y); fn(t.c); t.c.restore(); } }
+  carve(x, y, r) { this.at(x, y, r + 8, (c) => carvePaint(c, this.theme, x, y, r)); }
+  plank(x, y, a) { this.at(x, y, 60, (c) => plankPaint(c, x, y, a)); }
+  foam(x, y, r, holes) { this.at(x, y, r + 2, (c) => foamPaint(c, x, y, r, holes)); }
+  /** Recolours coated ground from the current cells. */
+  coat(T, x, y, r, v) {
+    const [body, top] = (THEMES[this.theme].mats || {})[v] || BASE_MATS[v] || ['#999', '#ccc'];
+    this.at(x, y, r + 2, (c) => {
+      for (let j = Math.max(0, y - r); j <= Math.min(T.h - 1, y + r); j++) for (let i = Math.max(0, x - r); i <= x + r; i++) {
+        if (T.mask[j * T.w + i] !== v) continue;
+        let n = i; while (n <= x + r && T.mask[j * T.w + n] === v) n++;
+        c.fillStyle = j < 4 || !T.mask[(j - 4) * T.w + i] ? top : body; c.fillRect(i, j, n - i, 1); i = n;
+      }
+    });
+  }
+  op(o, T) { if (o[0] === 'm') { this.coat(T, o[1], o[2], o[3], o[4]); return; } if (o[0] === 'c') this.carve(o[1], o[2], o[3]); else if (o[0] === 'f') this.foam(o[1], o[2], o[3], o[4]); else this.plank(o[1], o[2], o[3]); }
+  /** Draws what the camera sees. Tiles overlap by a hair, so no seams show when zoomed. */
+  draw(c, x0, y0, x1, y1) {
+    for (const t of this.tiles) if (t.x < x1 && t.y < y1 && t.x + t.cv.width > x0 && t.y + t.cv.height > y0) c.drawImage(t.cv, t.x, t.y, t.cv.width + 0.6, t.cv.height + 0.6);
+  }
+}
+Land.SIZE = 1024;
+function foamPaint(c, x, y, r, holes) {
+  for (const [a, b] of holes) { c.beginPath(); c.rect(x - r - 9, y - r - 9, 2 * r + 18, 2 * r + 18); c.arc(a, b, FOAM_GAP, 0, 7); c.clip('evenodd'); }
+  c.globalCompositeOperation = 'destination-over';
+  for (let i = 0; i < 5; i++) { const q = i * 1.26 + x; ell(c, x + Math.cos(q) * r * 0.5, y + Math.sin(q) * r * 0.5, r * 0.36, r * 0.36, i % 2 ? '#fffaf0' : '#ffeebb', '#e2bf78', 1.6); }
+  c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = '#fff3cf'; c.fill();
+  c.beginPath(); c.arc(x, y, r + 1, 0, 7); c.fillStyle = '#c99a52'; c.fill();
 }
 export function carvePaint(c, theme, x, y, r) {
   c.save();
@@ -175,6 +193,7 @@ export function plankPaint(c, x, y, ang) {
 export function paintSky(theme, w, h) {
   const th = THEMES[theme]; const layers = [];
   const mk = () => { const k = document.createElement('canvas'); k.width = w; k.height = h; return [k, k.getContext('2d')]; };
+  if (th.paint) { for (let n = 0; n < 3; n++) { const [k, d] = mk(); th.paint(d, n, w, h); layers.push(k); } return layers; }
   const [s, c] = mk();
   const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, th.sky[0]); g.addColorStop(1, th.sky[1]); c.fillStyle = g; c.fillRect(0, 0, w, h);
   if (th.shape === 'stars') for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(255,255,255,${0.3 + (i % 7) / 10})`; c.fillRect((i * 733) % w, (i * 389) % (h * 0.8), 1 + (i % 3), 1 + (i % 3)); }

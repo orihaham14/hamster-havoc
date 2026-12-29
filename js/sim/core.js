@@ -43,3 +43,4 @@ export function hashString(s) {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(36);
 }
+export const len = (x, y) => Math.sqrt(x * x + y * y);

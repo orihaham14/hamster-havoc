@@ -1,9 +1,10 @@
-import { dsin, dcos, rnd, rint, clamp, hashString } from './core.js';
-import { MAPS, makeMap, standing, spread } from './maps.js';
-import { WEAPONS, ROLES, CORE, LOOT, NAMES, RULES } from './data.js';
+import { dsin, dcos, rnd, rint, clamp, len, hashString } from './core.js';
+import { MAPS, makeMap, standing, spread, fronts } from './maps.js';
+import { FOAM, WOOD, ICE, BOUNCE, HONEY } from './terrain.js';
+import { GEAR } from './gear/index.js';
+import { WEAPONS, ROLES, CORE, LOOT, BIG_LOOT, STOCK, NAMES, RULES } from './data.js';
 
 const R = RULES.radius;
-const len = (x, y) => Math.sqrt(x * x + y * y);
 
 /**
  * One match. `s` is plain JSON (it is what gets sent to a player who
@@ -19,8 +20,11 @@ export class Sim {
     if (saved) {
       this.s = saved;
       for (const op of saved.ops) this.T.apply(op);
+      this.boxes();
     } else {
       this.s = this.setup();
+      this.map.setup?.(this);
+      this.boxes();
       this.beginTurn();
     }
   }
@@ -32,42 +36,54 @@ export class Sim {
       phase: 'play', timer: 0, wait: 0, still: 0, water: T.h - 42, winds: [], winner: -1,
       moved: false, acted: false, locked: '', shots: 0, digs: 0, planks: 0, grabs: 0, weapon: 'bazooka', aim: 300, power: 0,
       inp: { m: 0, v: 0 }, hams: [], shotsFlying: [], props: [], crates: [], bowls: [], ops: [], burst: null, rope: null, drill: null, id: 1,
+      flames: [], pops: [], foams: [], gear: [], pilot: 0, steer: -1, rides: 0, sentried: false, hazard: false,
+      stock: [{ ...STOCK }, { ...STOCK }], ride: null, map: {},
     };
     this.s = s;
+    for (const g of this.map.gear || []) s.gear.push({ id: s.id++, ...g });
+    this.boxes();
     s.team = rnd(s) < 0.5 ? 0 : 1;
     for (let i = 0; i < 4; i++) s.winds.push(this.newWind());
     const spots = standing(T, s.water);
     const n = cfg.size;
-    const at = spread(s, spots, n * 2);
+    const at = this.map.sides ? [] : this.map.big ? fronts(s, spots, n) : spread(s, spots, n * 2);
     const first = rint(s, 0, 1);
     for (let i = 0; i < n * 2; i++) {
       const t = (i + first) % 2;
       const k = Math.floor(i / 2);
       const role = cfg.teams[t].roles[k];
+      if (this.map.sides) {
+        // Each team starts on its own side.
+        const [x0, x1] = this.map.sides[t]; const home = spots.filter(([x]) => x >= x0 && x <= x1);
+        at.push(spread(s, home.filter(([x, y]) => at.every(([a, b]) => len(a - x, b - y) > 60)), 1)[0] || home[0]);
+      }
       const hp = ROLES[role].hp;
       s.hams.push({
         id: i, team: t, k, role, name: NAMES[t][k], hp, max: hp, x: at[i][0], y: at[i][1], vx: 0, vy: 0, face: at[i][0] < T.w / 2 ? 1 : -1,
-        ground: true, tumble: false, items: [], cd: 0, shield: false, dead: false,
+        ground: true, tumble: false, items: [], cd: 0, shield: false, dead: false, hot: false, burnt: 0, soft: false, slide: 0, boing: 0,
       });
     }
     // Both teams start with the same items.
     for (let k = 0; k < n; k++) {
-      const it = this.loot();
-      for (const h of s.hams) if (h.k === k) h.items.push(it);
+      const a = this.loot(); let b = this.loot();
+      for (let i = 0; i < 9 && b === a; i++) b = this.loot();
+      for (const h of s.hams) if (h.k === k) h.items.push(a, b);
     }
-    const free = spots.filter(([x, y]) => s.hams.every((h) => len(h.x - x, h.y - y) > 90));
+    const free = spots.filter(([x, y]) => s.hams.every((h) => len(h.x - x, h.y - y) > 90) && s.gear.every((g) => len(g.x - x, g.y - y) > 60));
     const mid = free.filter(([x]) => Math.abs(x - T.w / 2) < T.w * 0.13);
     if (mid.length) s.bowls.push({ x: 0, y: 0, rest: 0, big: true });
     s.bowls.push({ x: 0, y: 0, rest: 0, big: false }, { x: 0, y: 0, rest: 0, big: false });
+    if (this.map.big) s.bowls.push({ x: 0, y: 0, rest: 0, big: false }, { x: 0, y: 0, rest: 0, big: false });
     const sides = [free.filter(([x]) => x < T.w * 0.36), free.filter(([x]) => x > T.w * 0.64)];
     let side = 0;
     for (const b of s.bowls) {
-      const from = b.big ? mid : sides[side++];
+      const from = b.big ? mid : sides[side++ % 2];
       const p = (from.length ? from : free)[Math.floor(rnd(s) * (from.length || free.length))];
       b.x = p[0]; b.y = p[1];
     }
     const spare = free.filter(([x, y]) => s.bowls.every((b) => len(b.x - x, b.y - y) > 80));
-    spread(s, spare, 7).forEach(([x, y], i) => this.addProp(i < 4 ? 'barrel' : 'trap', x, y, -1));
+    const { barrels = this.map.big ? 7 : 4, traps = this.map.big ? 5 : 3 } = this.map;
+    spread(s, spare, barrels + traps).forEach(([x, y], i) => this.addProp(i < barrels ? 'barrel' : 'trap', x, y, -1));
     return s;
   }
 
@@ -75,18 +91,19 @@ export class Sim {
   get wind() { return this.s.winds[0]; }
   get gravity() { return this.map.gravity || RULES.gravity; }
   get active() { return this.s.hams[this.s.active]; }
+  weapon(id) { return WEAPONS[id]; }
   alive(t) { return this.s.hams.filter((h) => !h.dead && (t === undefined || h.team === t)); }
   emit(t, o) { this.ev.push({ t, ...o }); }
   takeEvents() { const e = this.ev; this.ev = []; return e; }
 
   loot(big) {
-    const list = big ? LOOT.map(([k, w]) => [k, k === 'golden' ? 5 : w]) : LOOT;
+    const list = big ? BIG_LOOT : LOOT;
     let r = rnd(this.s) * list.reduce((a, b) => a + b[1], 0);
     for (const [k, w] of list) { r -= w; if (r < 0) return k; }
     return 'pea';
   }
   room(h) { return (h.role === 'scout' ? RULES.scoutCheeks : RULES.cheeks) - h.items.length; }
-  addProp(kind, x, y, team) { this.s.props.push({ id: this.s.id++, kind, x, y, vx: 0, vy: 0, team, hp: kind === 'sentry' ? 40 : 1, arm: 120, trig: 0, ground: false }); }
+  addProp(kind, x, y, team) { const p = { id: this.s.id++, kind, x, y, vx: 0, vy: 0, team, hp: kind === 'sentry' ? 40 : 1, arm: 120, trig: 0, ground: false }; this.s.props.push(p); return p; }
 
   save() { return JSON.parse(JSON.stringify(this.s)); }
   hash() { return hashString(JSON.stringify(this.s)); }
@@ -103,9 +120,12 @@ export class Sim {
     s.shots = 0;
     s.planks = 1;
     s.grabs = 3;
+    s.rides = 2;
+    s.pilot = 0;
+    s.steer = -1;
     s.inp = { m: 0, v: 0 };
     s.power = 0;
-    s.rope = s.drill = s.burst = null;
+    s.rope = s.drill = s.burst = s.ride = null;
     s.weapon = 'bazooka';
     const mine = this.alive(s.team);
     for (const h of mine) {
@@ -120,7 +140,9 @@ export class Sim {
     s.active = order[0].id;
     s.digs = order[0].role === 'digger' ? RULES.diggerDigs : RULES.digs;
     s.aim = this.active.face > 0 ? 300 : 1500;
-    if (s.turn > 1 && s.crates.length < 6 && rnd(s) < 0.6) this.dropCrate();
+    const big = this.map.big;
+    if (s.turn > 1 && s.crates.length < (big ? 12 : 6) && rnd(s) < (big ? 0.9 : 0.6)) this.dropCrate();
+    if (big && s.turn > 1 && s.turn % 2 && s.crates.length < 12) this.dropCrate();
     this.emit('turn', { team: s.team, id: s.active });
   }
 
@@ -150,11 +172,13 @@ export class Sim {
     s.team = 1 - s.team;
     s.winds.shift();
     s.winds.push(this.newWind());
+    for (const f of s.flames) f.ttl--;
+    s.flames = s.flames.filter((f) => f.ttl > 0);
     if (s.turn % 2 === 0) {
       s.round++;
       for (const b of s.bowls) if (b.rest > 0) b.rest--;
       if (s.round >= RULES.suddenRound) {
-        s.water -= RULES.waterStep;
+        s.water -= this.map.waterStep || RULES.waterStep;
         this.emit('flood', { first: s.round === RULES.suddenRound });
       }
     }
@@ -168,9 +192,10 @@ export class Sim {
     s.still = 0;
     s.inp = { m: 0, v: 0 };
     s.power = 0;
-    s.sentried = false;
+    s.sentried = s.hazard = false;
+    s.pilot = 0;
     if (s.rope) this.release();
-    s.drill = null;
+    s.drill = s.ride = null;
     const h = this.active;
     if (!h.dead) {
       for (const b of s.bowls) {
@@ -192,7 +217,7 @@ export class Sim {
     const num = (v, a, b) => (Number.isFinite(v) ? clamp(Math.round(v), a, b) : a);
     const h = this.active;
     switch (c[0]) {
-      case 'm': s.inp.m = num(c[1], -1, 1); if (s.inp.m) s.moved = true; break;
+      case 'm': s.inp.m = num(c[1], -1, 1); if (s.pilot) s.steer = -1; else if (s.inp.m) s.moved = true; break;
       case 'v': s.inp.v = num(c[1], -1, 1); break;
       case 's': if (this.canPick(c[1])) {
         s.active = c[1];
@@ -207,7 +232,10 @@ export class Sim {
         s.power = num(c[2], 0, 100);
         if (!s.inp.m && !s.rope) h.face = dcos(s.aim) >= 0 ? 1 : -1;
         break;
-      case 'j': this.jump(h); break;
+      case 'j': if (!s.pilot) this.jump(h); break;
+      case 't': s.steer = num(c[1], -1, 3599); break;
+      case 'x': { if (s.ride) { WEAPONS[s.ride.w].pop?.(this, h); break; } const p = s.pilot && s.shotsFlying.find((q) => q.id === s.pilot && !q.gone); if (p) this.blow(p); break; }
+      case 'u': { const g = this.usable(); if (g && GEAR[g.kind].use(this, g, h)) { s.rides--; s.moved = true; } break; }
       case 'f': this.fire(h, num(c[1], 0, 3599), num(c[2], 5, 100), num(c[3], 1, 5), num(c[4], 0, this.T.w), num(c[5], -200, this.T.h)); break;
       case 'e': this.settle(); break;
     }
@@ -215,9 +243,12 @@ export class Sim {
 
   jump(h) {
     const s = this.s;
+    if (s.ride) { s.ride = null; return; }
     if (s.rope) { this.release(); return; }
     if (!h.ground || s.drill) return;
+    if (this.under(h) === HONEY) { this.emit('nope', {}); return; }
     s.moved = true;
+    h.slide = 0;
     const k = h.role === 'scout' ? 1.2 : 1;
     if (s.inp.m) { h.vx = s.inp.m * 2.1 * k; h.vy = -3.9 * k; } else { h.vx = 0; h.vy = -5 * k; }
     h.ground = false;
@@ -225,24 +256,34 @@ export class Sim {
     this.emit('jump', { x: h.x, y: h.y });
   }
 
+  /** The map part the active hamster could use from where it stands. */
+  usable() {
+    const s = this.s; const h = this.active;
+    if ((s.phase !== 'play' && s.phase !== 'retreat') || s.rides < 1 || s.pilot || s.ride || s.rope || s.drill || s.burst || !h || h.dead || !h.ground) return null;
+    return s.gear.find((g) => GEAR[g.kind].use && Math.abs(g.x - h.x) < 26 && Math.abs(g.y - h.y) < 20) || null;
+  }
+  /** Hands the controls to a projectile until it goes off. */
+  pilot(p) { const s = this.s; s.pilot = p.id; s.steer = -1; s.inp = { m: 0, v: 0 }; s.timer = p.fuse + RULES.retreat; }
+
   has(h, w) {
     if (!Object.prototype.hasOwnProperty.call(WEAPONS, w)) return false;
-    if (CORE.includes(w) || h.items.includes(w)) return true;
+    if (CORE.includes(w) || h.items.includes(w) || this.stocked(h.team, w)) return true;
     if (w === 'plank' && h.role === 'engineer') return this.s.planks > 0;
     return ROLES[h.role].sig === w && h.cd === 0;
   }
+  /** Does the team still own a use of this, and is it unlocked yet? */
+  stocked(team, w) { return this.s.stock[team][w] > 0 && this.s.round > (WEAPONS[w].after || 0); }
   /** Can the active hamster use this right now? */
   canUse(w) {
     const s = this.s;
     const h = this.active;
-    if (s.phase !== 'play' || !h || h.dead || !this.has(h, w) || s.drill || s.burst) return false;
+    if (s.phase !== 'play' || !h || h.dead || !this.has(h, w) || s.drill || s.burst || s.ride) return false;
     if (s.locked) return s.locked === w;
-    if (w === 'rope') return s.grabs > 0;
-    if (s.rope) return false;
-    if (w === 'shovel') return s.digs > 0 && h.ground;
-    if (w === 'drill') return true;
+    const W = WEAPONS[w];
+    if (s.rope && w !== 'rope') return false;
+    if (W.ready) return W.ready(this, h);
     if (s.acted) return false;
-    return h.ground || WEAPONS[w].kind === 'throw' || WEAPONS[w].kind === 'aim';
+    return h.ground || W.kind === 'throw' || W.kind === 'aim';
   }
 
   fire(h, a, p, fuse, tx, ty) {
@@ -260,83 +301,23 @@ export class Sim {
       if (ROLES[h.role].sig === w) h.cd = W.cd + (W.cd > 1 ? 1 : 0);
       else if (w === 'plank' && h.role === 'engineer' && s.planks > 0) s.planks--;
       else if (i >= 0) h.items.splice(i, 1);
+      else if (s.stock[h.team][w] > 0) s.stock[h.team][w]--;
     };
     const act = () => { s.acted = true; s.moved = true; s.phase = 'retreat'; s.timer = RULES.retreat; };
     const mx = h.x + dx * 16;
     const my = h.y - 3 + dy * 16;
 
-    if (W.kind === 'throw') {
-      const v = (W.speed * p) / 100;
-      const f = w === 'bazooka' ? 0 : w === 'golden' ? 180 : fuse * 60;
-      const clear = this.T.fits(mx, my, 3);
-      s.shotsFlying.push({ id: s.id++, w, x: clear ? mx : h.x, y: clear ? my : h.y - 3, vx: dx * v, vy: dy * v, fuse: f, by: h.id, age: 0, dir: h.face });
-      spend(); act();
-      this.emit('throw', { w, x: h.x, y: h.y });
-      return;
-    }
-    switch (w) {
-      case 'bat':
-        for (const o of this.alive()) {
-          const ox = o.x - h.x; const oy = o.y - h.y; const d = len(ox, oy);
-          if (o === h || d > 44 || (d > 1 && (ox * dx + oy * dy) / d < 0.35)) continue;
-          this.hurt(o, W.dmg, h);
-          this.push(o, dx * 7.5, dy * 7.5 - 2.2);
-          this.emit('whack', { x: o.x, y: o.y });
-        }
-        for (const o of s.props) if (len(o.x - h.x, o.y - h.y) < 44) { o.vx = dx * 7; o.vy = dy * 7 - 2; o.ground = false; }
-        this.emit('swing', { id: h.id }); act(); break;
-      case 'shovel':
-        s.moved = true; s.digs--;
-        this.crater(h.x + dx * 13, h.y - 2 + dy * 13, 17);
-        this.emit('dig', { x: h.x + dx * 18, y: h.y + dy * 18 }); break;
-      case 'pea':
-        this.hitscan(h, a, 620, W.dmg, 14, 3.2);
-        s.shots++; s.locked = 'pea'; s.moved = true;
-        if (s.shots >= W.shots) { s.locked = ''; spend(); act(); }
-        break;
-      case 'rifle': this.hitscan(h, a, 1900, W.dmg, 9, 3.4); spend(); act(); break;
-      case 'storm': s.burst = { n: 10, a, by: h.id }; spend(); act(); break;
-      case 'ball': s.shotsFlying.push({ id: s.id++, w, x: h.x, y: h.y, vx: dx * 3, vy: dy * 3, fuse: 420, by: h.id, age: 0, dir: h.face }); spend(); act(); this.emit('throw', { w, x: h.x, y: h.y }); break;
-      case 'trap': this.addProp('trap', h.x + h.face * 6, h.y, h.team); spend(); act(); this.emit('place', { x: h.x, y: h.y }); break;
-      case 'keg': s.shotsFlying.push({ id: s.id++, w, x: h.x, y: h.y, vx: h.face * 0.8, vy: -1, fuse: 240, by: h.id, age: 0, dir: h.face }); spend(); act(); this.emit('place', { x: h.x, y: h.y }); break;
-      case 'sentry': this.addProp('sentry', h.x, h.y - 2, h.team); spend(); act(); this.emit('build', { x: h.x, y: h.y }); break;
-      case 'medkit': this.healHam(h, 40); spend(); act(); break;
-      case 'heal':
-        for (const o of this.alive(h.team)) if (len(o.x - h.x, o.y - h.y) < 150) this.healHam(o, 35);
-        this.emit('cloud', { x: h.x, y: h.y, r: 150 }); spend(); act(); break;
-      case 'shield':
-        for (const o of this.alive(h.team)) if (len(o.x - h.x, o.y - h.y) < 130) o.shield = true;
-        this.emit('shield', { x: h.x, y: h.y, r: 130 }); spend(); act(); break;
-      case 'rain':
-        for (let i = 0; i < 6; i++) s.shotsFlying.push({ id: s.id++, w, x: tx + (i - 2.5) * 34, y: -40 - i * 46, vx: 0, vy: 3, fuse: 0, by: h.id, age: 0, dir: 1 });
-        spend(); act(); this.emit('whistle', {}); break;
-      case 'plank': {
-        const ang = Math.round(a / 450) * 450 % 1800;
-        if (!this.plankOk(tx, ty, ang)) { this.emit('nope', {}); return; }
-        const free = h.role === 'engineer' && s.planks > 0;
-        const op = ['p', tx, ty, ang];
-        s.ops.push(op); this.T.apply(op);
-        this.emit('plank', { x: tx, y: ty, ang });
-        spend(); s.moved = true;
-        if (!free) act();
-        break;
-      }
-      case 'tube':
-        if (!this.T.fits(tx, ty, R) || ty > s.water - 20) { this.emit('nope', {}); return; }
-        this.emit('tube', { x: h.x, y: h.y, x2: tx, y2: ty });
-        h.x = tx; h.y = ty; h.vx = h.vy = 0; h.ground = false; h.tumble = false;
-        spend(); act(); break;
-      case 'drill': s.drill = { n: 62, dx, dy }; s.moved = true; spend(); this.emit('drill', {}); break;
-      case 'rope': {
-        const d = this.T.ray(h.x, h.y, dx, dy, 340);
-        s.grabs--; s.moved = true;
-        this.emit('rope', { hit: d >= 0 });
-        if (d < 24) break;
-        s.rope = { x: h.x + dx * d, y: h.y + dy * d, len: d };
-        h.ground = false; h.tumble = false;
-        break;
-      }
-    }
+    if (W.fire) { W.fire(this, h, { a, dx, dy, p, fuse, tx, ty, spend, act }); return; }
+    const v = (W.speed * (this.map.throw || 1) * p) / 100;
+    const clear = this.T.fits(mx, my, 3);
+    this.launch(h, w, { x: clear ? mx : h.x, y: clear ? my : h.y - 3, vx: dx * v, vy: dy * v, fuse: W.delay || (W.fuse ? fuse * 60 : 0) });
+    spend(); act();
+    this.emit('throw', { w, x: h.x, y: h.y });
+  }
+  launch(h, w, { x, y, vx, vy, fuse }) {
+    const p = { id: this.s.id++, w, x, y, vx, vy, fuse, by: h.id, age: 0, dir: h.face };
+    this.s.shotsFlying.push(p);
+    return p;
   }
 
   plankOk(x, y, ang) {
@@ -358,10 +339,15 @@ export class Sim {
 
   // ---- damage --------------------------------------------------------------
 
+  /** Changes the ground, and remembers it for a player who rejoins. */
+  change(op) { this.s.ops.push(op); this.T.apply(op); }
+  /** Turns the ground's surface into ICE, BOUNCE, HONEY or a map's own material. */
+  coat(x, y, r, v) { const op = ['m', Math.round(x), Math.round(y), Math.round(r), v]; this.change(op); this.emit('coat', { x: op[1], y: op[2], r: op[3], v }); }
+  /** What a hamster stands on. */
+  under(h) { for (const d of [0, -6, 6]) { const v = this.T.at(h.x + d, h.y + R + 2); if (v) return v; } return 0; }
   crater(x, y, r) {
     const op = ['c', Math.round(x), Math.round(y), Math.round(r)];
-    this.s.ops.push(op);
-    this.T.apply(op);
+    this.change(op);
     this.emit('carve', { x: op[1], y: op[2], r: op[3] });
   }
   push(h, vx, vy) {
@@ -383,7 +369,7 @@ export class Sim {
     h.hp += v;
     this.emit('heal', { id: h.id, x: h.x, y: h.y, n: v });
   }
-  explode(x, y, r, dmg, by) {
+  explode(x, y, r, dmg, by, force = 1) {
     const s = this.s;
     const from = s.hams[by];
     if (from && from.role === 'bomber') dmg = Math.round(dmg * 1.2);
@@ -395,7 +381,7 @@ export class Sim {
       if (d >= reach) continue;
       const k = Math.min(1, (reach - d) / (reach - 14));
       const u = d < 1 ? [0, -1] : [dx / d, dy / d];
-      const v = (3 + r * 0.075) * (0.35 + 0.65 * k);
+      const v = (3 + r * 0.075) * (0.35 + 0.65 * k) * force;
       this.hurt(h, dmg * k);
       this.push(h, u[0] * v, u[1] * v - 1.6);
     }
@@ -408,6 +394,70 @@ export class Sim {
       if (p.hp <= 0 && p.kind !== 'sentry' && !p.trig) p.trig = 10;
     }
   }
+  // ---- fire and foam ---------------------------------------------------------
+
+  /** Adds a flame that lasts for `ttl` turns, this one included. */
+  flame(x, y, vx, vy, ttl) { const s = this.s; s.flames.push({ id: s.id++, x, y, vx, vy, ttl, ground: false, t: 0 }); }
+  /** Heat at one point: lights foam and barrels. */
+  scorch(x, y) {
+    for (const [a, b] of [[0, 3], [0, -8], [-8, -2], [8, -2]]) if (this.T.at(x + a, y + b) === FOAM) { this.ignite(x + a, y + b, 8); break; }
+    for (const p of this.s.props) if (p.kind !== 'sentry' && !p.trig && len(p.x - x, p.y - y) < 20) p.trig = 30;
+  }
+  ignite(x, y, t) { const s = this.s; if (!s.pops.some((q) => len(q.x - x, q.y - y) < 20)) s.pops.push({ x: Math.round(x), y: Math.round(y), t }); }
+  /** Fire hurts each hamster at most once per turn. */
+  burn(h) {
+    if (h.dead || h.burnt === this.s.turn) return;
+    h.burnt = this.s.turn;
+    this.emit('burn', { x: h.x, y: h.y });
+    this.push(h, h.face * -1.4, -3);
+    this.hurt(h, 15);
+  }
+  stepFlame(f) {
+    const T = this.T; const s = this.s;
+    f.t++;
+    if (f.y > s.water) { f.gone = true; return; }
+    if (f.ground && !T.solid(f.x, f.y + 2)) f.ground = false;
+    if (!f.ground) {
+      f.vy = Math.min(5, f.vy + this.gravity * 0.7);
+      for (let i = 0; i < 3; i++) {
+        if (T.solid(f.x + f.vx / 3, f.y)) f.vx *= -0.3; else f.x += f.vx / 3;
+        if (T.solid(f.x, f.y + f.vy / 3)) { if (f.vy > 0) { f.ground = true; f.vx = f.vy = 0; break; } f.vy = 0; } else f.y += f.vy / 3;
+      }
+    }
+    if (f.t % 6 === 0) this.scorch(f.x, f.y);
+    if (f.ground && f.t % 45 === 0 && T.at(f.x, f.y + 3) === WOOD) this.crater(f.x, f.y + 5, 11);
+  }
+  stepPop(q) {
+    if (--q.t > 0) return;
+    q.gone = true;
+    const foam = (x, y) => this.T.at(x, y) === FOAM;
+    if (!foam(q.x, q.y) && ![0, 900, 1800, 2700].some((a) => foam(q.x + dcos(a) * 12, q.y + dsin(a) * 12))) return;
+    this.explode(q.x, q.y, 30, 14, -1);
+    for (let a = 0; a < 3600; a += 450) { const x = q.x + dcos(a) * 36; const y = q.y + dsin(a) * 36; if (foam(x, y)) this.ignite(x, y, 5); }
+  }
+  /** Foam grows one puff at a time, and never on top of a hamster. */
+  stepFoam(f) {
+    const s = this.s;
+    if (f.n++ % 4) return;
+    const k = Math.floor(f.n / 4);
+    const a = 200 + rnd(s) * 1400; const d = k ? 12 + k * 5 : 0;
+    const x = Math.round(f.x + dcos(a) * d * 0.9); const y = Math.round(f.y - 6 - dsin(a) * d); const r = rint(s, 17, 25);
+    const holes = this.alive().filter((h) => len(h.x - x, h.y - y) < r + R + 6).map((h) => [Math.round(h.x), Math.round(h.y)]);
+    this.change(['f', x, y, r, holes]);
+    this.emit('foam', { x, y, r, holes });
+    if (k >= 9) f.gone = true;
+  }
+  /** Works out who is standing in fire. Stepping into it burns at once; staying in it burns after the turn. */
+  heat() {
+    const s = this.s;
+    for (const h of s.hams) {
+      if (h.dead) continue;
+      const hot = s.flames.some((f) => len(f.x - h.x, f.y - 5 - h.y) < R + 8) || s.gear.some((g) => GEAR[g.kind].heat?.(this, g, h));
+      const was = h.hot; h.hot = hot;
+      if (hot && !was) this.burn(h);
+    }
+  }
+
   /** A straight shot: hurts the first hamster or prop, or chips the ground. */
   hitscan(h, a, range, dmg, hole, force) {
     const dx = dcos(a); const dy = -dsin(a);
@@ -422,6 +472,19 @@ export class Sim {
     this.emit('shot', { x: x0 + dx * 16, y: y0 + dy * 16, x2: x, y2: y });
     if (d >= range) return;
     if (hit && hit.kind) { hit.hp -= dmg; if (hit.hp <= 0 && hit.kind !== 'sentry') hit.trig = hit.trig || 6; } else if (hit) { this.hurt(hit, dmg); this.push(hit, dx * force, dy * force - 1.2); } else if (hole) this.crater(x, y, hole);
+  }
+
+  // ---- moving parts ------------------------------------------------------------
+
+  boxes() { this.T.boxes = this.s.gear.flatMap((g) => GEAR[g.kind].box?.(g) || []); }
+  /** Moves a solid part and carries whatever stands on it. Returns the hamsters it ran into. */
+  shift(g, dx, dy) {
+    const s = this.s; const list = [].concat(GEAR[g.kind].box(g));
+    const on = (o, r) => list.some((b) => o.x > b.x - 6 && o.x < b.x + b.w + 6 && Math.abs(o.y + r - b.y) < 4);
+    const riders = [...s.hams.filter((h) => !h.dead && on(h, R)), ...s.props.filter((p) => on(p, p.kind === 'trap' ? 5 : 10)), ...s.crates.filter((c) => on(c, 9)), ...s.bowls.filter((b) => on(b, R))];
+    g.x += dx; g.y += dy; this.boxes();
+    for (const o of riders) if (this.T.fits(o.x + dx, o.y + dy - 1, 8)) { o.x += dx; o.y += dy; }
+    return this.alive().filter((h) => !this.T.fits(h.x, h.y, R) && !riders.includes(h));
   }
 
   // ---- movement --------------------------------------------------------------
@@ -441,6 +504,8 @@ export class Sim {
         b.vy = ty * grip - bounce * vn * ny;
       }
       for (let k = 0; k < 24 && !T.fits(b.x, b.y, r); k++) { b.x += nx; b.y += ny; }
+      // Pressing into a wall must not hold anything up in the air.
+      if (Math.abs(nx) > 0.7 && T.fits(b.x, y, r)) b.y = y;
       return { nx, ny, hit: vn < 0 ? -vn : 0 };
     }
     return null;
@@ -462,7 +527,7 @@ export class Sim {
     const s = this.s; const T = this.T;
     if (h.dead) return;
     if (h.y > s.water + 6) { this.kill(h, true); return; }
-    const mine = h.id === s.active && (s.phase === 'play' || s.phase === 'retreat');
+    const mine = h.id === s.active && !s.pilot && (s.phase === 'play' || s.phase === 'retreat');
     if (mine && s.drill) {
       const d = s.drill;
       if (d.n % 2 === 0) this.crater(h.x + d.dx * 9, h.y + d.dy * 9, 16);
@@ -473,25 +538,43 @@ export class Sim {
       return;
     }
     if (mine && s.rope) { this.swing(h); return; }
+    if (mine && s.ride) { WEAPONS[s.ride.w].ride(this, h); return; }
+    if (h.ground && Math.abs(h.slide) > 0.05 || (h.ground && mine && s.inp.m && this.under(h) === ICE)) {
+      // Sliding: ice keeps the speed, anything else stops it.
+      const ice = this.under(h) === ICE;
+      if (mine && s.inp.m && ice) { h.slide = clamp(h.slide + s.inp.m * 0.05, -2.4, 2.4); h.face = s.inp.m; }
+      h.slide *= ice ? 0.988 : 0.7;
+      if (!this.walk(h, R, h.slide, 5)) h.slide *= -0.3;
+      else if (!h.ground) h.slide = 0;
+      return;
+    }
     if (h.ground) {
       if (T.fits(h.x, h.y + 1, R) && T.fits(h.x, h.y + 2, R)) { h.ground = false; h.vx = 0; h.vy = 0; } else if (mine && s.inp.m) {
         const base = h.role === 'scout' ? 1.5 : h.role === 'guard' ? 1 : 1.2;
         const load = h.role === 'scout' ? 1 : 1 - 0.1 * h.items.length;
         h.face = s.inp.m;
-        this.walk(h, R, s.inp.m * base * load, 5);
+        this.walk(h, R, s.inp.m * base * load * (this.under(h) === HONEY ? 0.4 : 1), 5);
         return;
       } else return;
     }
     h.vy += this.gravity;
-    if (mine && !h.tumble && s.inp.m) h.vx = clamp(h.vx + s.inp.m * 0.035, -2.6, 2.6);
+    if (mine && !h.tumble && s.inp.m) { const top = h.soft ? 8 : 2.6; h.vx = clamp(h.vx + s.inp.m * (h.soft ? 0.07 : 0.035), -top, top); }
     const c = this.fly(h, R, h.tumble ? 0.42 : 0, h.tumble ? 0.8 : 0.9);
     if (!c) return;
+    const top = this.T.at(h.x - c.nx * (R + 2), h.y - c.ny * (R + 2));
+    if (top === BOUNCE && c.ny < -0.3 && c.hit > 2.2 && h.boing < 5) {
+      const v = Math.min(10.5, c.hit * (h.boing ? 0.75 : 1.3));
+      h.vx = h.vx * 1.05 + c.nx * v * 0.8; h.vy = c.ny * v; h.boing++; h.tumble = false;
+      this.emit('boing', { x: h.x, y: h.y });
+      return;
+    }
     const scale = h.role === 'digger' ? 4 : 8;
-    if (c.ny < -0.3 && c.hit > 6.4) {
+    if (c.ny < -0.3 && c.hit > 6.4 && !h.soft) {
       this.hurt(h, Math.min(60, (c.hit - 6.4) * scale + 3));
       this.emit('thud', { x: h.x, y: h.y });
     }
-    if (c.ny < -0.45 && (!h.tumble || len(h.vx, h.vy) < 1.1)) { h.ground = true; h.tumble = false; h.vx = h.vy = 0; }
+    if (c.ny < -0.3) h.soft = false;
+    if (c.ny < -0.45 && (!h.tumble || top === ICE || len(h.vx, h.vy) < 1.1)) { h.ground = true; h.tumble = false; h.slide = top === ICE ? clamp(h.vx, -4, 4) : 0; h.vx = h.vy = 0; h.boing = 0; }
   }
 
   swing(h) {
@@ -528,54 +611,29 @@ export class Sim {
     const s = this.s; const W = WEAPONS[p.w];
     p.age++;
     if (p.y > s.water + 8 || p.x < -500 || p.x > this.T.w + 500) { p.gone = true; if (p.y > s.water) this.emit('splash', { x: p.x }); return; }
-    const near = (r) => s.hams.find((h) => !h.dead && (h.id !== p.by || p.age > 14) && len(h.x - p.x, h.y - p.y) < R + r);
-    const boom = () => { p.gone = true; this.explode(p.x, p.y, W.r, W.dmg, p.by); };
-    if (p.w === 'bazooka' || p.w === 'rain' || p.w === 'bit') {
-      p.vy += this.gravity;
-      if (p.w === 'bazooka') p.vx += this.wind * 0.0042 * (s.hams[p.by].role === 'sniper' ? 0.5 : 1);
-      const n = Math.ceil(len(p.vx, p.vy) / 3) || 1;
-      for (let i = 0; i < n; i++) {
-        p.x += p.vx / n; p.y += p.vy / n;
-        if (this.T.solid(p.x, p.y) || near(3) || s.props.some((o) => p.age > 6 && len(o.x - p.x, o.y - p.y) < 13)) {
-          if (p.w === 'bit') { p.gone = true; this.explode(p.x, p.y, WEAPONS.walnut.r, WEAPONS.walnut.dmg, p.by); } else boom();
-          return;
-        }
-      }
-      return;
-    }
-    p.fuse--;
-    if (p.w === 'ball') {
-      if (p.fuse <= 0 || near(9)) { boom(); return; }
-      if (p.ground) {
-        if (!this.walk(p, 9, p.dir * 2.6, 8)) p.stuck = (p.stuck || 0) + 1;
-        if (p.stuck > 40) boom();
-      } else { p.vy += this.gravity; const c = this.fly(p, 9, 0.2, 0.95); if (c && c.ny < -0.3) { p.ground = true; p.vx = p.vy = 0; } }
-      return;
-    }
-    if (!p.rest || this.T.fits(p.x, p.y + 2, 5)) {
-      p.rest = false;
-      p.vy += this.gravity;
-      const c = this.fly(p, 5, p.w === 'keg' ? 0.1 : 0.5, p.w === 'keg' ? 0.6 : 0.82);
-      if (c && c.hit > 1) this.emit('tick', { x: p.x, y: p.y });
-      if (c && c.ny < -0.5 && len(p.vx, p.vy) < 0.5) { p.rest = true; p.vx = p.vy = 0; }
-    }
-    if (p.fuse > 0) return;
-    boom();
-    if (p.w === 'walnut') {
-      for (let i = 0; i < 5; i++) s.shotsFlying.push({ id: s.id++, w: 'bit', x: p.x, y: p.y - 6, vx: (i - 2) * 1.5 + rnd(s) * 0.6 - 0.3, vy: -4.2 - rnd(s) * 1.4, fuse: 0, by: p.by, age: 0, dir: 1 });
-    }
+    W.step(this, p);
+  }
+  /** The first hamster within r of a projectile, skipping whoever just fired it. */
+  near(p, r) { return this.s.hams.find((h) => !h.dead && (h.id !== p.by || p.age > 14) && len(h.x - p.x, h.y - p.y) < R + r); }
+  /** Sets a projectile off. */
+  blow(p) {
+    const W = WEAPONS[p.w];
+    p.gone = true;
+    if (W.hit) W.hit(this, p); else this.explode(p.x, p.y, W.r, W.dmg, p.by, W.push);
+    W.done?.(this, p);
   }
 
   stepProp(p) {
     const s = this.s;
     if (p.y > s.water) { p.gone = true; this.emit('splash', { x: p.x }); return; }
-    const r = p.kind === 'trap' ? 5 : 10;
+    const W = WEAPONS[p.kind]; const r = W?.prop ? W.propSize || 8 : p.kind === 'trap' ? 5 : 10;
     if (p.ground && this.T.fits(p.x, p.y + 1, r) && this.T.fits(p.x, p.y + 2, r)) p.ground = false;
     if (!p.ground) {
       p.vy += this.gravity;
       const c = this.fly(p, r, 0.2, 0.7);
       if (c && c.ny < -0.4 && len(p.vx, p.vy) < 0.8) { p.ground = true; p.vx = p.vy = 0; }
     }
+    if (W?.prop) { W.prop(this, p); if (p.trig && !p.gone && --p.trig <= 0) { p.gone = true; if (W.propBlow) W.propBlow(this, p); else this.explode(p.x, p.y, W.r, W.dmg, -1); } return; }
     if (p.kind === 'sentry') { if (p.hp <= 0) { p.gone = true; this.explode(p.x, p.y, 28, 15, -1); } return; }
     if (p.kind === 'trap') {
       if (p.arm > 0) p.arm--;
@@ -624,6 +682,7 @@ export class Sim {
   step(cmds) {
     const s = this.s;
     if (s.phase === 'over') return;
+    this.map.step?.(this);
     if (cmds) for (const c of cmds) this.command(c);
     s.tick++;
     if (s.phase === 'play' || s.phase === 'retreat') if (--s.timer <= 0) this.settle();
@@ -641,7 +700,14 @@ export class Sim {
     for (const p of s.props.slice()) if (!p.gone) this.stepProp(p);
     for (const c of s.crates.slice()) if (!c.gone) this.stepCrate(c);
     for (const b of s.bowls) if (this.T.fits(b.x, b.y + 1, R)) { b.y += 2; if (b.y > s.water) b.gone = true; }
-    for (const k of ['shotsFlying', 'props', 'crates', 'bowls']) if (s[k].some((p) => p.gone)) s[k] = s[k].filter((p) => !p.gone);
+    for (const f of s.flames) this.stepFlame(f);
+    for (const q of s.pops.slice()) this.stepPop(q);
+    for (const f of s.foams) this.stepFoam(f);
+    for (const g of s.gear) GEAR[g.kind].step?.(this, g);
+    if (this.T.boxes.length || s.gear.some((g) => GEAR[g.kind].box)) this.boxes();
+    this.heat();
+    for (const k of ['shotsFlying', 'props', 'crates', 'bowls', 'flames', 'pops', 'foams', 'gear']) if (s[k].some((p) => p.gone)) s[k] = s[k].filter((p) => !p.gone);
+    if (s.pilot && !s.shotsFlying.some((p) => p.id === s.pilot)) { s.pilot = 0; s.inp = { m: 0, v: 0 }; s.timer = RULES.retreat; }
     if (s.phase === 'settle') this.settling();
   }
 
@@ -649,11 +715,20 @@ export class Sim {
     const s = this.s;
     s.wait--;
     s.still++;
-    const busy = s.burst || s.shotsFlying.length || s.props.some((p) => p.trig) || s.hams.some((h) => !h.dead && !h.ground);
+    const busy = s.burst || s.shotsFlying.length || s.pops.length || s.foams.length || s.flames.some((f) => !f.ground) || s.props.some((p) => p.trig) || s.hams.some((h) => !h.dead && (!h.ground || Math.abs(h.slide) > 0.05)) || s.gear.some((g) => GEAR[g.kind].busy?.(g));
     if (s.wait > 0 || (busy && s.still < 1500)) return;
     const faint = s.hams.find((h) => !h.dead && h.hp <= 0);
     if (faint) { this.kill(faint, false); s.wait = 35; return; }
     if (!s.sentried) { s.sentried = true; if (this.fireSentries()) { s.wait = 45; return; } }
+    if (!s.hazard) {
+      s.hazard = true;
+      let any = false;
+      for (const h of this.alive()) if (h.hot && h.burnt !== s.turn) { this.burn(h); any = true; }
+      for (const g of s.gear) if (GEAR[g.kind].between?.(this, g)) any = true;
+      for (const p of s.props) if (WEAPONS[p.kind]?.turn?.(this, p)) any = true;
+      if (this.map.between?.(this)) any = true;
+      if (any) { s.wait = 50; return; }
+    }
     const a = this.alive(0).length; const b = this.alive(1).length;
     if (!a || !b) {
       s.phase = 'over';

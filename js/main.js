@@ -5,14 +5,17 @@ import { Sim } from './sim/sim.js';
 import { MAPS, MAP_IDS, makeMap } from './sim/maps.js';
 import { Terrain } from './sim/terrain.js';
 import { WEAPONS, CORE, ROLES, ROLE_IDS, DEFAULT_TEAM, RULES } from './sim/data.js';
+import { GEAR } from './sim/gear/index.js';
 import { iconURL, drawHamster, paintTerrain, paintSky, TEAM } from './art.js';
 import { SFX, wake, muted, setMuted } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+/** Matches from another version of the rules cannot be continued, so each version keeps its own saves. */
+const SAVE = `hh${RULES.version}.`;
 const store = {
-  get(k) { try { return JSON.parse(localStorage.getItem(`hh.${k}`)); } catch { return null; } },
-  set(k, v) { try { if (v === null) localStorage.removeItem(`hh.${k}`); else localStorage.setItem(`hh.${k}`, JSON.stringify(v)); } catch { /* storage is optional */ } },
+  get(k) { try { return JSON.parse(localStorage.getItem(SAVE + k)); } catch { return null; } },
+  set(k, v) { try { if (v === null) localStorage.removeItem(SAVE + k); else localStorage.setItem(SAVE + k, JSON.stringify(v)); } catch { /* storage is optional */ } },
 };
 const TIMES = [20, 30, 45, 60, 90];
 const stage = $('stage');
@@ -21,10 +24,10 @@ const stage = $('stage');
 
 const names = ['Red Cheeks', 'Blue Whiskers'];
 const savedTeams = store.get('teams');
-const cfg = { map: 'meadow', size: 4, time: 45, seed: 1, ...cleanOptions(store.get('cfg') || {}) };
+const cfg = { map: 'bigkitchen', size: 4, time: 45, seed: 1, ...cleanOptions(store.get('cfg') || {}) };
 const teams = [0, 1].map((t) => cleanTeam(savedTeams?.[t], t));
 let match = null; let view = null; let link = null; let online = null; // online: {host, me, ready, theirs, started}
-const ui = { mine: false, power: 0, angle: 0, fuse: 3, charge: 0, aim: 300, key: '' };
+const ui = { mine: false, power: 0, angle: 0, fuse: 3, charge: 0, steer: -9, aim: 300, key: '' };
 
 function cleanTeam(v, t) {
   const roles = Array.isArray(v?.roles) ? v.roles.filter((r) => ROLE_IDS.includes(r)) : [];
@@ -59,10 +62,12 @@ function face(role, team) {
 }
 const thumbs = new Map();
 function thumb(id) {
-  const m = MAPS[id]; const T = makeMap(id, 7); const land = paintTerrain(T, m.theme, 6);
+  const m = MAPS[id]; const sim = new Sim({ map: id, seed: 7, size: 1, time: 30, teams: [0, 1].map((t) => cleanTeam(null, t)) }); const T = sim.T; const land = paintTerrain(T, m.theme, m.big ? 10 : 6);
   const c = el('canvas', { width: 400, height: 200 }); const x = c.getContext('2d');
   paintSky(m.theme, 400, 200).forEach((l) => x.drawImage(l, 0, 0));
-  x.drawImage(land, 0, 200 - (land.height * 400) / land.width, 400, (land.height * 400) / land.width);
+  const z = 400 / T.w; const y = 200 - T.h * z;
+  if (m.back) { x.save(); x.translate(0, y); x.scale(z, z); m.back(x, { time: 0, sim }); x.restore(); }
+  x.drawImage(land, 0, y, 400, T.h * z);
   thumbs.set(id, c.toDataURL('image/jpeg', 0.8));
 }
 function loadThumbs(i = 0) {
@@ -105,7 +110,7 @@ function openSetup() {
   const host = !online || online.host;
   $('setup-title').textContent = online ? 'Online game' : 'One tablet';
   $('maps').replaceChildren(...MAP_IDS.map((id) => {
-    const b = el('button', { className: 'map', disabled: !host }, thumbs.has(id) ? el('img', { src: thumbs.get(id), alt: '' }) : el('i'), el('span', { textContent: MAPS[id].name }));
+    const b = el('button', { className: 'map', disabled: !host }, thumbs.has(id) ? el('img', { src: thumbs.get(id), alt: '' }) : el('i'), el('span', { textContent: MAPS[id].name }), MAPS[id].big ? el('em', { textContent: 'Big map' }) : '');
     b.dataset.map = id; b.onclick = () => { cfg.map = id; SFX.tap(); changed(); };
     return b;
   }));
@@ -124,6 +129,7 @@ function refresh() {
   $('size').textContent = cfg.size; $('time').textContent = cfg.time;
   for (const b of document.querySelectorAll('.step button')) b.disabled = !host;
   for (const b of document.querySelectorAll('.map')) { b.disabled = !host && b.dataset.map !== cfg.map; b.setAttribute('aria-pressed', b.dataset.map === cfg.map); }
+  $('map-text').textContent = MAPS[cfg.map].text || 'A quick map for a short game.';
   const editing = document.activeElement?.closest?.('.squad input');
   if (!editing) $('teams').replaceChildren(...[0, 1].map(squad));
   const s = $('b-start'); const n = $('net');
@@ -167,6 +173,11 @@ function howTo() {
     'Drag near your hamster to aim. Hold Fire for more power and let go to shoot.',
     'Drag anywhere else to look around, and pinch to zoom.',
     'You get one attack per turn, then five seconds to hide. Digging does not count as an attack.',
+    'Big maps have working parts. Stand on a pipe or a toaster and a button appears to use it, twice per turn.',
+    'Fire burns each hamster once per turn. It also burns planks, sets off barrels and makes popcorn foam explode.',
+    'Drag to steer a Paper Plane while it flies.',
+    'Your team also shares a few special weapons. Each has a limited number of uses, and the biggest ones unlock after a few rounds.',
+    'The up and down arrows aim higher and lower. Tap for small steps, or hold to go faster.',
     'Everyone has the bazooka, grenade, bat and shovel. Each role also has its own special move.',
     'Cheeks hold three extra items. Full cheeks slow you down, and a beaten hamster drops them all.',
     'End your turn beside a full snack bowl to get a free item. The golden bowl in the middle has the best ones.',
@@ -233,7 +244,7 @@ function begin({ cfg: c, saved, me = -1, epoch = 0 }) {
   match.onTurn = () => { if (me < 0) store.set('save', match.s.phase === 'over' ? null : { cfg: c, s: match.sim.save() }); else store.set('room', { code: online.code, at: Date.now() }); };
   match.onDesync = () => { if (online.me === 0) sendMatch(); else link.send({ t: 'resync' }); };
   if (me >= 0) store.set('room', { code: online.code, at: Date.now() });
-  show('hud'); view = new View(stage, match.sim); ui.key = ''; ui.over = false; roster(); newTurn(); notice(); if (me < 0) match.onTurn();
+  show('hud'); view = new View(stage, match.sim); ui.key = ''; const mini = $('mini'); mini.hidden = !view.map.big; mini.width = 480; mini.height = Math.round((480 * match.sim.T.h) / match.sim.T.w); ui.over = false; roster(); newTurn(); notice(); if (me < 0) match.onTurn();
 }
 function newTurn() {
   const s = match.s; ui.charge = 0; ui.power = 0; ui.aim = s.aim; arsenal(false);
@@ -260,13 +271,13 @@ const arrow = (w) => { const n = Math.abs(w) * 5 + 6; return `<svg viewBox="0 0 
 /** Copies the match state into the page, only when something changed. */
 function hud() {
   const { sim, s } = match; const h = sim.active; const mine = match.mine; const sec = Math.max(0, Math.ceil(s.timer / 60));
-  const key = [s.tick >> 4, s.weapon, s.phase, s.active, mine, h.items.length, h.cd, ui.fuse, ui.angle, s.locked, !!s.rope, s.moved].join();
+  const key = [s.tick >> 4, s.weapon, s.phase, s.active, mine, h.items.length, h.cd, ui.fuse, ui.angle, s.locked, !!s.rope, s.moved, s.pilot, s.rides, !!s.ride, ui.flip, view.target?.x].join();
   if (key === ui.key) return; ui.key = key;
   const clock = $('clock'); const show = s.phase === 'play' || s.phase === 'retreat' ? sec : '–';
   if (clock.textContent !== String(show)) { clock.textContent = show; if (mine && s.phase === 'play' && sec <= 5) SFX.clock(); }
   clock.className = s.phase === 'retreat' || sec <= 10 ? 'hot' : '';
   const w = s.winds.join(); if (ui.wind !== w) { ui.wind = w; $('wind').innerHTML = s.winds.map(arrow).join(''); $('wind').ariaLabel = `Wind ${s.winds[0]}, then ${s.winds.slice(1).join(', ')}`; }
-  $('round').textContent = s.phase === 'retreat' ? 'Run and hide!' : s.round >= RULES.suddenRound ? 'Water is rising' : `Round ${s.round}`;
+  $('round').textContent = s.pilot ? (mine ? 'Drag to steer' : 'In the air') : s.phase === 'retreat' ? 'Run and hide!' : s.round >= RULES.suddenRound ? 'Water is rising' : `Round ${s.round}`;
   for (const t of [0, 1]) {
     const all = s.hams.filter((x) => x.team === t); $(`h${t}`).style.width = `${(100 * all.reduce((a, x) => a + x.hp, 0)) / all.reduce((a, x) => a + x.max, 0)}%`;
     $(`n${t}`).parentElement.classList.toggle('on', s.team === t);
@@ -276,21 +287,27 @@ function hud() {
   const W = WEAPONS[s.weapon]; const btn = $('p-weapon');
   if (btn.dataset.w !== s.weapon) { btn.dataset.w = s.weapon; btn.firstElementChild.src = iconURL(s.weapon); }
   btn.lastElementChild.textContent = s.weapon === 'shovel' ? `${W.name} (${s.digs})` : s.weapon === 'pea' && s.locked ? 'One more shot' : W.name;
-  document.querySelector('.reel').hidden = !s.rope;
-  $('p-jump').textContent = s.rope ? 'Let go' : 'Jump';
-  const x = $('p-extra'); const fuse = W.fuse; const plank = s.weapon === 'plank'; x.hidden = !(fuse || plank) || s.phase !== 'play'; x.textContent = fuse ? `${ui.fuse} sec` : 'Rotate';
-  const f = $('p-fire'); f.textContent = { throw: 'Fire', aim: { bat: 'Swing', shovel: 'Dig', rope: 'Grab', drill: 'Drill' }[s.weapon] || 'Fire', target: { plank: 'Build', tube: 'Go' }[s.weapon] || 'Drop', use: 'Use' }[W.kind];
-  f.disabled = !sim.canUse(s.weapon) || (W.kind === 'target' && !view.target);
+  const aims = mine && s.phase === 'play' && !s.pilot && (W.kind === 'throw' || W.kind === 'aim') && sim.canUse(s.weapon);
+  document.querySelector('.reel').hidden = !(s.rope || s.ride || aims);
+  $('p-up').ariaLabel = s.rope ? 'Climb the rope' : s.ride ? 'Fly up' : 'Aim higher'; $('p-down').ariaLabel = s.rope ? 'Slide down the rope' : s.ride ? 'Fly down' : 'Aim lower';
+  $('p-jump').textContent = s.rope || s.ride ? 'Let go' : 'Jump';
+  const x = $('p-extra'); const fuse = W.fuse; const plank = s.weapon === 'plank'; x.hidden = !(fuse || plank || W.flip) || s.phase !== 'play'; x.textContent = fuse ? `${ui.fuse} sec` : plank ? 'Rotate' : ui.flip ? '← Left' : 'Right →';
+  const f = $('p-fire'); f.textContent = s.pilot || s.ride ? WEAPONS[s.ride?.w || s.weapon].trigger || 'Fire' : W.button || { target: 'Drop', use: 'Use' }[W.kind] || 'Fire';
+  f.disabled = !s.pilot && !(s.ride && WEAPONS[s.ride.w].pop) && (!sim.canUse(s.weapon) || (W.kind === 'target' && !view.target));
+  const g = mine && sim.usable(); const u = $('p-use'); u.hidden = !g; if (g) u.textContent = GEAR[g.kind].label;
   if (!$('arsenal').hidden && ui.arsenalFor !== arsenalKey()) arsenal(true);
 }
-const arsenalKey = () => { const s = match.s; const h = match.sim.active; return [s.active, h.items.join(), h.cd, s.acted, s.weapon].join(); };
+const arsenalKey = () => { const s = match.s; const h = match.sim.active; return [s.active, h.items.join(), h.cd, s.acted, s.weapon, JSON.stringify(s.stock[s.team])].join(); };
 function arsenal(open) {
   const a = $('arsenal'); a.hidden = !open || !match.mine; if (a.hidden) return;
   ui.arsenalFor = arsenalKey();
   const { sim, s } = match; const h = sim.active; const sig = ROLES[h.role].sig; const tip = el('p', { textContent: WEAPONS[s.weapon].text });
   const group = (title, list) => { const g = el('div'); for (const [w, off, note] of list) { const b = el('button', { className: s.weapon === w ? 'on' : '', disabled: off }, el('img', { src: iconURL(w), alt: '' }), note || WEAPONS[w].name); b.onclick = () => { match.input('w', w); view.target = null; SFX.tap(); if (s.weapon === w) arsenal(false); else tip.textContent = WEAPONS[w].text; }; g.append(b); } return [el('h4', { textContent: title }), g]; };
   const wait = h.cd > 0 && !sim.has(h, sig); const special = [[sig, wait, wait ? `Ready in ${h.cd} turn${h.cd > 1 ? 's' : ''}` : '']]; if (h.role === 'engineer') special.push(['plank', s.planks < 1, 'Free plank']);
-  a.replaceChildren(...group(`${h.name}'s special`, special), ...group('Everyone has these', CORE.map((w) => [w, false])), ...group(h.items.length ? 'In the cheeks' : 'Cheeks are empty', h.items.map((w) => [w, false])), tip);
+  const left = s.stock[h.team];
+  const team = Object.keys(left).map((w) => { const wait = (WEAPONS[w].after || 0) - s.round + 1; return [w, !left[w] || wait > 0, !left[w] ? `${WEAPONS[w].name}, used up` : wait > 0 ? `${WEAPONS[w].name}, in ${wait} round${wait > 1 ? 's' : ''}` : `${WEAPONS[w].name} ×${left[w]}`]; });
+  tip.className = 'tip'; team.sort((a, b) => (WEAPONS[a[0]].after || 0) - (WEAPONS[b[0]].after || 0));
+  a.replaceChildren(tip, ...group(`${h.name} always has these`, [...special, ...CORE.map((w) => [w, false])]), ...group(h.items.length ? 'In the cheeks' : 'Cheeks are empty', h.items.map((w) => [w, false])), ...group('Your team shares these', team));
 }
 
 function finish() {
@@ -317,6 +334,7 @@ function aimAt(px, py) { const [x, y] = view.toWorld(px, py); const h = ham(); c
 stage.addEventListener('pointerdown', (e) => {
   if (!view) return; capture(stage, e); arsenal(false);
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (match.mine && match.s.pilot) { grip = { mode: 'steer', id: e.pointerId }; return; }
   if (fingers.size === 2) { grip = { mode: 'pinch' }; return; }
   const [hx, hy] = view.toScreen(ham().x, ham().y); const near = Math.hypot(e.clientX - hx, e.clientY - hy) < 165; const W = WEAPONS[match.s.weapon];
   grip = { mode: match.mine && match.s.phase === 'play' && near && W.kind !== 'target' && !match.s.rope ? 'aim' : match.s.rope && match.mine ? 'aim' : 'pan', x: e.clientX, y: e.clientY, moved: false };
@@ -324,6 +342,7 @@ stage.addEventListener('pointerdown', (e) => {
 stage.addEventListener('pointermove', (e) => {
   const p = fingers.get(e.pointerId); if (!p || !view) return;
   const ox = p.x; const oy = p.y;
+  if (grip?.mode === 'steer') { p.x = e.clientX; p.y = e.clientY; return; }
   if (fingers.size === 2) {
     const [a, b] = [...fingers.values()]; const d0 = Math.hypot(a.x - b.x, a.y - b.y); p.x = e.clientX; p.y = e.clientY; const d1 = Math.hypot(a.x - b.x, a.y - b.y);
     view.pan((p.x - ox) / 2, (p.y - oy) / 2); if (d0 > 5) view.pinch(d1 / d0, (a.x + b.x) / 2, (a.y + b.y) / 2); return;
@@ -334,9 +353,10 @@ stage.addEventListener('pointermove', (e) => {
 });
 const lift = (e) => {
   if (!fingers.delete(e.pointerId) || !view || !grip) return;
+  if (grip.mode === 'steer') { if (grip.id === e.pointerId) { grip = null; ui.steer = -1; if (match?.mine && match.s.pilot) match.input('t', -1); } return; }
   if (grip.mode !== 'pinch' && !grip.moved && e.type === 'pointerup' && match.mine) {
     const [x, y] = view.toWorld(e.clientX, e.clientY); const s = match.s;
-    const other = s.hams.find((h) => !h.dead && h.id !== s.active && Math.hypot(h.x - x, h.y - y) < 30 && match.sim.canPick(h.id));
+    const other = s.weapon !== 'swap' && s.hams.find((h) => !h.dead && h.id !== s.active && Math.hypot(h.x - x, h.y - y) < 30 && match.sim.canPick(h.id));
     if (other) { match.input('s', other.id); SFX.tap(); } else if (WEAPONS[s.weapon].kind === 'target') { view.target = { x: Math.round(x), y: Math.round(y) }; ui.key = ''; } else if (grip.mode === 'aim') aimAt(e.clientX, e.clientY);
   }
   if (!fingers.size) grip = null; else grip = { mode: 'pinch' };
@@ -353,20 +373,24 @@ function hold(id, on, off) {
 const move = () => { if (match?.mine) { match.input('m', held.right - held.left); match.input('v', held.up - held.down); if (held.left || held.right) view.manual = 0; } };
 for (const k of ['left', 'right', 'up', 'down']) hold(`p-${k}`, () => { held[k] = 1; move(); }, () => { held[k] = 0; move(); });
 hold('p-jump', () => match?.input('j'));
-const fireNow = (p) => { const t = view.target || { x: 0, y: 0 }; const w = match.s.weapon; match.input('f', w === 'plank' ? ui.angle : ui.aim, p, ui.fuse, t.x, t.y); ui.charge = 0; ui.power = 0; };
+hold('p-use', () => { match?.input('u'); view.manual = 0; });
+$('mini').addEventListener('pointerdown', (e) => { e.preventDefault(); if (!view) return; const b = $('mini').getBoundingClientRect(); view.look(((e.clientX - b.left) / b.width) * match.sim.T.w, ((e.clientY - b.top) / b.height) * match.sim.T.h); });
+$('mini').addEventListener('pointermove', (e) => { if (!view || !e.buttons) return; const b = $('mini').getBoundingClientRect(); view.look(((e.clientX - b.left) / b.width) * match.sim.T.w, ((e.clientY - b.top) / b.height) * match.sim.T.h); });
+const fireNow = (p) => { const t = view.target || { x: 0, y: 0 }; const w = match.s.weapon; match.input('f', w === 'plank' ? ui.angle : WEAPONS[w].flip ? (ui.flip ? 1800 : 0) : ui.aim, p, ui.fuse, t.x, t.y); ui.charge = 0; ui.power = 0; };
 function press() {
+  if (match?.mine && (match.s.pilot || match.s.ride)) { match.input('x'); return; }
   if (!match?.mine || !match.sim.canUse(match.s.weapon)) return; arsenal(false);
   const k = WEAPONS[match.s.weapon].kind; if (k === 'throw') { ui.charge = 1; ui.power = 5; } else if (k !== 'target' || view.target) fireNow(100);
 }
 function letGo(ok) { if (!ui.charge) return; if (ok && match?.mine) fireNow(ui.power); else { ui.charge = 0; ui.power = 0; } }
 hold('p-fire', press, letGo);
 $('p-weapon').onclick = () => { SFX.tap(); arsenal($('arsenal').hidden); };
-$('p-extra').onclick = () => { SFX.tap(); if (match.s.weapon === 'plank') ui.angle = (ui.angle + 450) % 1800; else ui.fuse = (ui.fuse % 5) + 1; };
+$('p-extra').onclick = () => { SFX.tap(); if (match.s.weapon === 'plank') ui.angle = (ui.angle + 450) % 1800; else if (WEAPONS[match.s.weapon].flip) ui.flip = !ui.flip; else ui.fuse = (ui.fuse % 5) + 1; };
 
 const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', a: 'left', d: 'right' };
 addEventListener('keydown', (e) => {
   if (!view || e.repeat || e.target.closest?.('input') || !$('modal').hidden) return;
-  if (KEYS[e.key]) { held[KEYS[e.key]] = 1; move(); } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { const k = e.key === 'ArrowUp' ? 'up' : 'down'; held[k] = 1; move(); } else if (e.key === 'Enter') match.input('j'); else if (e.key === ' ') press(); else if (e.key === 'q') arsenal($('arsenal').hidden); else if (/^[1-5]$/.test(e.key)) ui.fuse = +e.key; else return;
+  if (KEYS[e.key]) { held[KEYS[e.key]] = 1; move(); } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { const k = e.key === 'ArrowUp' ? 'up' : 'down'; held[k] = 1; move(); } else if (e.key === 'Enter') match.input('j'); else if (e.key === ' ') press(); else if (e.key === 'e') match.input('u'); else if (e.key === 'q') arsenal($('arsenal').hidden); else if (/^[1-5]$/.test(e.key)) ui.fuse = +e.key; else return;
   e.preventDefault();
 });
 addEventListener('keyup', (e) => { const k = KEYS[e.key] || { ArrowUp: 'up', ArrowDown: 'down' }[e.key]; if (k && held[k]) { held[k] = 0; move(); } if (e.key === ' ') letGo(true); });
@@ -396,9 +420,22 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (!match) { if (!$('home').hidden) drawHome(now / 1000); return; }
   const s = match.s;
+  if (match.mine && s.pilot && grip?.mode === 'steer') {
+    const p = s.shotsFlying.find((q) => q.id === s.pilot); const f = fingers.get(grip.id);
+    if (p && f) {
+      const [x, y] = view.toWorld(f.x, f.y); const a = (Math.round((Math.atan2(p.y - y, x - p.x) * 1800) / Math.PI) + 3600) % 3600;
+      if (Math.hypot(x - p.x, y - p.y) > 14 && Math.abs(((a - ui.steer + 5400) % 3600) - 1800) > 15) { ui.steer = a; match.input('t', a); }
+    }
+  } else if (grip?.mode === 'steer' && !s.pilot) { grip = { mode: 'spent' }; ui.steer = -9; }
   if (match.mine && s.phase === 'play') {
     if (ui.charge) { ui.power = Math.min(100, ui.power + dt * 85); }
-    if ((held.up || held.down) && !s.rope) { const h = ham(); const k = (held.up - held.down) * (h.face > 0 ? 1 : -1); ui.aim = (Math.round(ui.aim + k * dt * 900) + 3600) % 3600; }
+    if ((held.up || held.down) && !s.rope && !s.ride) {
+      // Starts slowly for small corrections, then speeds up. Never tips over backwards.
+      ui.lift = Math.min(1, (ui.lift || 0) + dt * 1.3);
+      const right = ham().face > 0; const e = right ? ui.aim : 1800 - ui.aim; const up = ((e + 5400) % 3600) - 1800;
+      ui.fine = (ui.fine || 0) + (held.up - held.down) * dt * (120 + 900 * ui.lift * ui.lift); const step = Math.trunc(ui.fine); ui.fine -= step;
+      const to = Math.max(-890, Math.min(890, up + step)); ui.aim = ((right ? to : 1800 - to) + 3600) % 3600;
+    } else ui.lift = 0;
     if (held.left || held.right) { const right = Math.cos((ui.aim * Math.PI) / 1800) >= 0; if (right !== (held.right > held.left)) ui.aim = (1800 - ui.aim + 3600) % 3600; }
     const p = Math.round(ui.power); if ((ui.aim !== s.aim || p !== s.power) && ++ui.wait > 2) { ui.wait = 0; match.input('a', ui.aim, p); }
   } else if (ui.charge) { ui.charge = 0; ui.power = 0; }
@@ -408,7 +445,7 @@ function frame(now) {
   view.events(match.sim.takeEvents());
   if (match.s.turn !== turn) newTurn(); else if (match.s.active !== act) { ui.aim = match.s.aim; }
   if (!match.mine) ui.aim = match.s.aim;
-  hud(); view.draw(dt, ui);
+  hud(); view.draw(dt, ui); if (view.map.big) view.drawMini($('mini'));
   if (match.s.phase === 'over' && !ui.over) finish();
 }
 show('home'); requestAnimationFrame(frame);

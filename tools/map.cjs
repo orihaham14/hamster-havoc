@@ -7,17 +7,17 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url.split(
 srv.listen(0, async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1600, height: 900 } });
   p.on('pageerror', (e) => console.log('PAGE ERROR', e.message)); p.on('console', (m) => m.type() === 'error' && !m.text().includes('404') && console.log(m.text()));
-  await p.goto(`http://localhost:${srv.address().port}/next/css/style.css`);
+  await p.goto(`http://localhost:${srv.address().port}/css/style.css`);
   const info = await p.evaluate(async ([id, seed, view]) => {
-    const { MAPS } = await import('/next/js/sim/maps/index.js'); const { Sim } = await import('/next/js/sim/sim.js'); const { Land, paintSky, THEMES } = await import('/next/js/art.js');
-    const { GEAR } = await import('/next/js/sim/gear/index.js'); const { unreached } = await import('/test/reach.js');
+    const { MAPS } = await import('/js/sim/maps/index.js'); const { Sim } = await import('/js/sim/sim.js'); const { Land, paintSky, THEMES } = await import('/js/art.js');
+    const { GEAR } = await import('/js/sim/gear/index.js'); const { unreached } = await import('/test/reach.js');
     const M = MAPS[id]; const mk = () => new Sim({ map: id, seed, size: 8, time: 30, teams: [0, 1].map(() => ({ name: 'x', roles: Array(8).fill('gunner') })) });
     const sim = mk(); const s = sim.s; const [vx, vy, vw, vh] = view.length === 4 ? view : [0, 0, M.w, M.h];
     const k = 1600 / vw; const H = Math.round(vh * k); document.documentElement.innerHTML = '<body style="margin:0"></body>';
     const c = document.createElement('canvas'); c.width = 1600; c.height = H; document.body.append(c); const x = c.getContext('2d');
     for (const l of paintSky(M.theme, 1280, 720)) x.drawImage(l, 0, 0, 1600, H);
     x.scale(k, k); x.translate(-vx, -vy); const fake = { sim, time: 1, puff() {}, c: x };
-    M.back?.(x, fake); new Land(sim.T, M.theme).draw(x, vx, vy, vw, vh);
+    M.back?.(x, fake); new Land(sim.T, M.theme).draw(x, vx, vy, vx + vw, vy + vh);
     for (const g of s.gear) { x.save(); x.translate(g.x, g.y); GEAR[g.kind].draw(x, g, fake); x.restore(); }
     M.front?.(x, fake); x.fillStyle = (THEMES[M.theme] || {}).water; x.globalAlpha = 0.7; x.fillRect(0, s.water, M.w, 60); x.globalAlpha = 1;
     const dot = (a, d, r, col) => { x.fillStyle = col; x.beginPath(); x.arc(a, d, r, 0, 7); x.fill(); };
