@@ -17,8 +17,11 @@ is sends button presses and the other tablet replays them. At every turn both
 compare a fingerprint of the match; if they ever differ, player one's copy wins.
 The same copy is what a player receives when rejoining with the room code.
 
-`js/net.js` finds the other tablet in one of two ways: a Claude artifact room, or a
-direct connection through PeerJS and its free public broker when hosted elsewhere.
+`js/net.js` finds the other tablet in one of two ways: a Claude artifact room, or,
+when hosted elsewhere, a direct connection through PeerJS and its free public broker.
+Some networks block direct connections, so two free public MQTT relays carry the same
+messages whenever the direct line is silent. Anyone who knows a room code can read its
+messages there, so nothing private may be sent. `window.HH_RELAYS` replaces the relays in tests.
 
 ## Where things are
 
