@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { unreached } from './reach.js';
 import { MAPS } from '../js/sim/maps.js';
 import { FOAM } from '../js/sim/terrain.js';
+import { rnd } from '../js/sim/core.js';
 import { Sim } from '../js/sim/sim.js';
 import { MAP_IDS } from '../js/sim/maps.js';
 import { DEFAULT_TEAM, WEAPONS, ROLES, CORE } from '../js/sim/data.js';
@@ -44,11 +45,12 @@ for (const map of MAP_IDS) {
     assert.equal(a.s.hams.length, c.size * 2);
     for (const h of a.s.hams) assert.ok(a.T.fits(h.x, h.y, 11), 'spawn is clear');
     const p = player(99 + map.length * 7);
-    let turn = 0; let ticks = 0;
+    let turn = 0; let ticks = 0; let wait = 0;
     while (a.s.phase !== 'over' && ticks < 60 * 60 * 60) {
       const cmds = p(a);
       a.step(cmds); b.step(JSON.parse(JSON.stringify(cmds)));
       a.takeEvents(); b.takeEvents(); ticks++;
+      wait = a.s.phase === 'settle' ? wait + 1 : 0; assert.ok(wait < 880, `turn ${a.s.turn} does not end`);
       if (a.s.turn !== turn) {
         turn = a.s.turn;
         assert.equal(a.hash(), b.hash(), `turn ${turn}`);
@@ -105,6 +107,29 @@ test('fire hurts once per turn and goes out', () => {
   for (let i = 0; i < 4; i++) { sim.step([['e']]); while (s.phase === 'settle') sim.step(); }
   assert.equal(s.flames.length, 0);
 });
+/** Lets the active hamster fall from x,y and returns the ticks until it stands (or drowns). */
+function drop(sim, x, y, vx, vy, tumble) {
+  const h = sim.active; sim.s.phase = 'settle'; let t = 0;
+  Object.assign(h, { x, y, vx, vy, tumble, ground: false, dead: false, hp: 1e6, slide: 0, boing: 0, soft: false, jam: null });
+  while (t < 900 && !h.dead && !h.ground) { sim.stepHam(h); t++; }
+  return t;
+}
+test('a hamster that catches the corner of the train slips off and the turn ends', () => {
+  const sim = new Sim(cfg('canyon', 7, 1));
+  for (const [x, y, vx, vy] of [[1709.43, 845.97, 3.23, -0.8], [1660.56, 851.66, 3.16, -1.91]]) assert.ok(drop(sim, x, y, vx, vy, false) < 200);
+});
+for (const id of MAP_IDS) {
+  test(`${id}: a falling hamster always comes to rest`, () => {
+    const sim = new Sim(cfg(id, 7, 1)); const { T, s } = sim; const o = { rng: 42 };
+    for (let i = 0; i < 80; i++) { const x = rnd(o) * T.w; const y = rnd(o) * s.water; if (T.solid(x, y)) T.circle(x, y, 20 + rnd(o) * 40, 0); }
+    for (let i = 0; i < 1200; i++) {
+      const b = T.boxes.length && i % 2 ? T.boxes[i % T.boxes.length] : null;
+      const x = b ? b.x - 25 + rnd(o) * (b.w + 50) : 20 + rnd(o) * (T.w - 40); const y = b ? b.y - 60 + rnd(o) * 70 : rnd(o) * s.water;
+      if (!T.fits(x, y, 11)) continue;
+      assert.ok(drop(sim, x, y, rnd(o) * 12 - 6, rnd(o) * 12 - 8, rnd(o) < 0.7) < 900, `hangs after falling from ${x},${y}`);
+    }
+  });
+}
 for (const id of MAP_IDS.filter((m) => MAPS[m].big)) {
   test(`${id}: a hamster can get almost everywhere on foot`, () => {
     for (const seed of [1, 2, 3, 4]) { const sim = new Sim(cfg(id, seed)); const lost = unreached(sim).length; assert.ok(lost < 80, `seed ${seed}: ${lost} spots cannot be reached`); }
