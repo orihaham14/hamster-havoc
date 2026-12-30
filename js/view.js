@@ -42,7 +42,7 @@ export class View {
     this.resize();
   }
   /** Hands the match's map to the renderer. */
-  fill() { const { sim } = this; const { map, seed } = sim.cfg; this.R.setMap({ id: map, map: this.map, colors: THEMES[this.theme], sim, fresh: makeMap(map, seed), land: this.land, sky: this.sky }); }
+  fill() { const { sim } = this; const { map, seed } = sim.cfg; this.R.setMap({ id: map, map: this.map, colors: THEMES[this.theme], sim, fresh: makeMap(map, seed), land: this.land }); }
 
   setSim(sim) {
     this.sim = sim;
@@ -155,7 +155,7 @@ export class View {
     if (!R && engine?.restored && graphics() !== 'classic') { engine = Renderer.make(this.glcv); this.setGraphics(graphics()); return this.draw(0, ui); }
     if (R) {
       this.pace(dt); R.begin(this, dt, cx, cy);
-      this.map.back?.(on(this.back.c, this.bd, true), this);
+      const b = on(this.back.c, this.bd, true); this.map.back?.(b, this); on(b, this.bd); R.scenery.paint(b, R.box, T);
       const q = on(this.front.c, this.gd, true); on(this.top, this.d, true); this.c = q;
       this.things(q, cx, cy, hw, hh); this.actors(q);
       this.c = this.top; this.guides(this.top, ui); this.notes(this.top, f);
