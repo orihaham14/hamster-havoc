@@ -34,9 +34,7 @@ void main() {
 /** Every frame at half size: sky, two skylines, smoke columns, fires and gun flashes behind them. */
 const FAR = `${COMMON}
 in vec2 vUv; out vec4 o; uniform sampler2D uSky, uFar1, uFar2; uniform vec4 uAt[3]; uniform vec3 uLo; uniform vec4 uCfg; // haze, fire, plume, cave
-/** The skylines slide past at their own speed. They go on for ever, every other one mirrored. */
-vec2 spot(vec4 r) { vec2 q = (vUv - r.xy) / r.zw; q.x = 1.0 - abs(mod(q.x, 2.0) - 1.0); return q; }
-vec4 layer(sampler2D t, vec4 r) { return texture(t, spot(r)); }
+vec4 layer(sampler2D t, vec4 r) { return texture(t, (vUv - r.xy) / r.zw); }
 /** A column of smoke, bent by the wind. x: how thick, y: how lit. */
 vec2 plume(vec2 p, float x, float foot, float size, float seed) {
   float h = p.y - foot; if (h < 0.0 || h > 0.75) return vec2(0);
@@ -48,7 +46,7 @@ vec2 plume(vec2 p, float x, float foot, float size, float seed) {
 void main() {
   vec3 c = texture(uSky, (vUv - uAt[0].xy) / uAt[0].zw).rgb;
   if (uCfg.w > 0.5) { o = vec4(c, 1); return; }
-  float t = uTime.x; vec2 p = spot(uAt[1]), q = spot(uAt[2]);
+  float t = uTime.x; vec2 p = (vUv - uAt[1].xy) / uAt[1].zw, q = (vUv - uAt[2].xy) / uAt[2].zw;
   // Distant guns: soft swells of light behind the ruins, never quick or bright.
   for (int i = 0; i < 2; i++) { float per = 5.3 + float(i) * 3.1, k = floor(t / per), f = fract(t / per) * per; float x = hash(vec2(k, float(i) * 7.0 + 1.0)); vec2 d = (p - vec2(x, 0.37)) * vec2(1.78, 1.3); c += vec3(1.0, 0.68, 0.34) * uCfg.y * 0.34 * exp(-dot(d, d) * 55.0) * smoothstep(0.0, 0.3, f) * exp(-f * 1.6); }
   if (uCfg.z > 0.0) { vec2 s = plume(p, 0.2, 0.36, 0.05, 1.0) + plume(p, 0.77, 0.37, 0.065, 5.0); s.x = min(s.x, 1.0) * min(1.0, uCfg.z); c = mix(c, mix(uLo * 0.2 + 0.03, uLo * 0.72, clamp(s.y, 0.0, 1.0)) + vec3(0.5, 0.16, 0.03) * uCfg.y * exp(-(p.y - 0.36) * 16.0), s.x * 0.82); }
@@ -63,12 +61,10 @@ void main() {
 
 /** Full size: the far picture, then the map's own backdrop, weathered and torn. */
 const BACKDROP = `${COMMON}
-in vec2 vUv; out vec4 o; uniform sampler2D uFar, uScene, uRow; uniform sampler2DArray uAlb; uniform vec3 uField; uniform vec4 uRowAt, uWear, uHouse[6]; // uWear: lost colour, torn, y of the floor; uHouse: left, top, right, bottom of buildings in view, whose rooms are torn less
+in vec2 vUv; out vec4 o; uniform sampler2D uFar, uScene, uRow; uniform sampler2DArray uAlb; uniform vec4 uRowAt, uWear, uHouse[6]; // uWear: lost colour, torn, y of the floor; uHouse: left, top, right, bottom of buildings in view, whose rooms are torn less
 void main() {
-  vec2 w = deep(world(vUv), 1.0); float low = max(0.0, w.y - uMap.y + 4.0); // the paint ends with the map, and goes on below it
-  vec3 c = texture(uFar, vUv).rgb; vec4 a = texture(uScene, vUv + vec2(0, low * (1.0 - uLights.w) / uView.w)); a.rgb *= mix(1.0, 1.0 / max(a.a, 0.01), smoothstep(0.55, 0.75, a.a)); a.a = mix(a.a, 1.0, smoothstep(0.55, 0.75, a.a)); vec2 k = (w - vec2((uLights.y - uMap.x * 0.5) * 0.22, 0) - uRowAt.xy) / max(uRowAt.zw, 1.0); float back = 0.0; // the ruins stand farther away and move less
+  vec3 c = texture(uFar, vUv).rgb; vec4 a = texture(uScene, vUv); vec2 w = world(vUv), k = (w - uRowAt.xy) / max(uRowAt.zw, 1.0); float back = 0.0;
   if (k.x > 0.0 && k.x < 1.0 && k.y > 0.0 && k.y < 1.0) { vec4 h = texture(uRow, vec2(k.x, 1.0 - k.y)); c = c * (1.0 - h.a) + h.rgb; back = h.a * 0.4; }
-  if (uRowAt.z > 0.0 && k.y >= 0.985 && k.y < 1.5) { float e = noise(w * vec2(0.02, 0.09)) * 0.6 + noise(w * vec2(0.07, 0.3)) * 0.4, t = smoothstep(1.5, 1.1, k.y); c = mix(c, uField * (0.72 + 0.5 * e), t); back = max(back, 0.4 * t); } // the field they stand in
   if (a.a > 0.003) {
     vec3 s = a.rgb / a.a; bool two = uTime.w > 1.5;
     float n = noise(w * 0.0062 + 3.0) * 0.58 + noise(w * 0.019) * 0.27 + noise(w * 0.075) * 0.1 + noise(w * 0.24) * 0.05;
@@ -105,7 +101,7 @@ export class Scenery {
     this.still = kit.target(1536, 864, ['rgba8']); gl.disable(gl.BLEND); const p = this.sky; kit.begin(p, this.still); const s = war.sun;
     gl.uniform3fv(p.u.uHi, rgb(war.sky[0])); gl.uniform3fv(p.u.uLo, rgb(war.sky[1])); gl.uniform3fv(p.u.uSunC, rgb(s ? s[2] : war.sky[1])); gl.uniform4f(p.u.uSunAt, s ? s[0] : 0, s ? s[1] * 0.9 : 0, s ? 1 : 0, seed % 40); gl.uniform4f(p.u.uCfg, war.cloud, war.stars, war.fire, id === 'cave' ? 1 : 0); kit.fill();
     this.lines = (id === 'cave' ? [1, 1] : [1, 2]).map((n) => { if (id === 'cave') return kit.texture({ w: 1, h: 1, data: new Uint8Array(4) }); const cv = skyline(seed % 9999, n, war.style, id); const t = kit.texture({ w: cv.width, h: cv.height }); R.sendCanvas(t, cv, 0, 0, true); return t; });
-    this.disc = { at: [0, 0, 0, 1], col: s ? lin(s[2]) : [0, 0, 0] }; this.lo = rgb(war.sky[1]); const earth = rgb(war.mud); const mist = 0.25 + war.haze * 0.3; this.field = earth.map((v, i) => v * 0.8 * (1 - mist) + this.lo[i] * mist * 0.8); this.cave = id === 'cave' ? 1 : 0; this.place(R);
+    this.disc = { at: [0, 0, 0, 1], col: s ? lin(s[2]) : [0, 0, 0] }; this.lo = rgb(war.sky[1]); this.cave = id === 'cave' ? 1 : 0; this.place(R);
   }
   /** Chooses where wreckage stands: on level ground, big things only on thick ground under the open sky. */
   place(R) {
@@ -148,6 +144,6 @@ export class Scenery {
     const { kit, war } = R; const { gl } = kit; let p = this.far; const s = war.sun; const [ax, ay, aw, ah] = at[0];
     if (s && !this.cave) this.disc.at = [ax + s[0] * aw, ay + (1 - s[1] * 0.9) * ah, 1, ah];
     kit.begin(p, this.half); kit.bind(p, 'uSky', this.still.tex[0]); kit.bind(p, 'uFar1', this.lines[0]); kit.bind(p, 'uFar2', this.lines[1]); gl.uniform4fv(p.u.uAt, at.flat()); gl.uniform3fv(p.u.uLo, this.lo); gl.uniform4f(p.u.uCfg, war.haze, war.fire, war.plume, this.cave); kit.fill();
-    p = this.p; kit.begin(p, dst); kit.bind(p, 'uFar', this.half.tex[0]); kit.bind(p, 'uScene', R.scene); kit.bind(p, 'uRow', this.strip); gl.uniform4fv(p.u.uRowAt, this.row); gl.uniform3fv(p.u.uField, this.field); kit.bind(p, 'uAlb', R.materials.surfaces.albedo); gl.uniform4f(p.u.uWear, war.fade, war.torn, war.floor, 0); gl.uniform4fv(p.u.uHouse, this.houses(R)); kit.fill();
+    p = this.p; kit.begin(p, dst); kit.bind(p, 'uFar', this.half.tex[0]); kit.bind(p, 'uScene', R.scene); kit.bind(p, 'uRow', this.strip); gl.uniform4fv(p.u.uRowAt, this.row); kit.bind(p, 'uAlb', R.materials.surfaces.albedo); gl.uniform4f(p.u.uWear, war.fade, war.torn, war.floor, 0); gl.uniform4fv(p.u.uHouse, this.houses(R)); kit.fill();
   }
 }
