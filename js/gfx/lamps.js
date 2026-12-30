@@ -79,23 +79,11 @@ function add(R, l, cap) {
   R.light(l.x, l.y, l.reach * (0.5 + 0.5 * k), l.col, l.power * k, l.z);
 }
 
-/** Fires close together count as one bigger one. */
-function fires(flames) {
-  const cells = new Map();
-  for (const f of flames) {
-    const key = Math.floor(f.x / 90) * 1000 + Math.floor(f.y / 90); const c = cells.get(key);
-    if (c) { c.x += f.x; c.y += f.y; c.n++; } else cells.set(key, { x: f.x, y: f.y, n: 1 });
-  }
-  return [...cells.values()].map((c) => L(c.x / c.n, c.y / c.n - 14, 120 + 18 * Math.min(c.n, 5), '#ff8a30', 0.8 + 0.2 * Math.min(c.n, 5), 1));
-}
-
 /** Calls R.light for what is near the camera, nearest first. */
 export function lamps(R, view) {
   const s = view.sim.s; const id = R.mapId; const [left, top, w, h] = R.box;
   cx = left + w / 2; cy = top + h / 2; time = view.time;
   const cap = R.quality > 1 ? MAX_LIGHTS - SPARE : 8;
-  // Fire first: it matters for the game.
-  if (s.flames.length) for (const l of fires(s.flames).sort(byCamera).slice(0, cap >> 1)) add(R, l, cap);
   near.length = 0;
   for (const l of (cache[id] ??= (MAPS[id] || (() => []))())) near.push(l);
   for (const g of s.gear) {

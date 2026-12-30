@@ -88,7 +88,8 @@ export class Renderer {
   useTerrain(p) { this.kit.bind(p, 'uPaint', this.paint); this.kit.bind(p, 'uField', this.field); this.kit.bind(p, 'uIds', this.ids); }
   /** Lights a spot for this frame. `col` is '#rrggbb' or linear [r, g, b], `reach` in world units, `z` its height above the scene. */
   light(x, y, reach, col, power = 1, z = 26) {
-    const v = this.box; if (this.count >= MAX_LIGHTS || !v || x + reach < v[0] || y + reach < v[1] || x - reach > v[0] + v[2] || y - reach > v[1] + v[3]) return;
+    const v = this.box; if (!Number.isFinite(x + y + reach + power)) return; // one bad number would blacken the whole picture
+    if (this.count >= MAX_LIGHTS || !v || x + reach < v[0] || y + reach < v[1] || x - reach > v[0] + v[2] || y - reach > v[1] + v[3]) return;
     const c = typeof col === 'string' ? (this.cols ??= new Map()).get(col) || (this.cols.set(col, lin(col)), this.cols.get(col)) : col; const i = 36 + this.count * 4; const j = 36 + MAX_LIGHTS * 4 + this.count * 4;
     this.data.set([x, y, z, reach], i); this.data.set([c[0], c[1], c[2], power], j); this.count++;
   }
