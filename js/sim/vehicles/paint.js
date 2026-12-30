@@ -5,6 +5,12 @@ import { INK, ell, poly, line } from '../../draw.js';
 export function plate(c, pts, col, dark, w = 1.6) {
   const ys = pts.map((p) => p[1]); const g = c.createLinearGradient(0, Math.min(...ys), 0, Math.max(...ys));
   g.addColorStop(0, col); g.addColorStop(1, dark); poly(c, pts, g, INK, w);
+  // Scratches, rain streaks, dust and a lit upper rim, all inside the plate.
+  const xs = pts.map((p) => p[0]); const x0 = Math.min(...xs); const x1 = Math.max(...xs); const y0 = Math.min(...ys); const y1 = Math.max(...ys); if (x1 - x0 < 9) return;
+  c.save(); c.beginPath(); pts.forEach(([x, y]) => c.lineTo(x, y)); c.closePath(); c.clip(); const n = Math.min(14, Math.round((x1 - x0) / 3)); const u = (i, k) => (((i * 37 + k * 17 + Math.round(x1 * 3 + y1)) % 101) + 101) % 101 / 101;
+  for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * u(i, 1); const y = y0 + (y1 - y0) * u(i, 5); line(c, [[x, y0 + 1], [x + 0.2, y0 + 2 + (y1 - y0) * u(i, 3) * 0.7]], 'rgba(26,18,10,.2)', 0.7); if (i % 2) { const l = 1.5 + 3 * u(i, 7); line(c, [[x, y], [x + l, y - l * 0.4]], 'rgba(235,228,200,.45)', 0.4); line(c, [[x, y + 0.45], [x + l, y - l * 0.4 + 0.45]], 'rgba(20,14,8,.4)', 0.35); } }
+  const d = c.createLinearGradient(0, y0 + (y1 - y0) * 0.5, 0, y1); d.addColorStop(0, 'rgba(120,96,64,0)'); d.addColorStop(1, 'rgba(120,96,64,.42)'); c.fillStyle = d; c.fillRect(x0, y0, x1 - x0, y1 - y0);
+  c.beginPath(); pts.forEach(([x, y]) => c.lineTo(x, y + w * 0.9)); c.closePath(); c.strokeStyle = 'rgba(255,250,220,.22)'; c.lineWidth = 0.6; c.stroke(); c.restore();
 }
 export const rivets = (c, list, col = 'rgba(20,16,10,.55)') => { for (const [x, y] of list) { ell(c, x, y, 0.95, 0.95, col, null); ell(c, x - 0.3, y - 0.4, 0.4, 0.4, 'rgba(255,255,255,.5)', null); } };
 export function wheel(c, x, y, r, turn, rim = '#8a7a55') {

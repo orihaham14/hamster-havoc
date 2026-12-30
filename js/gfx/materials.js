@@ -35,6 +35,32 @@ void backWall(vec2 w, float d, bool two, out vec3 col, out vec2 n, out float ao)
   n = (b.xy * 2.0 - 1.0) * 0.55; ao = b.a * (0.85 - rim * 0.45);
 }
 
+/** The smallest details: grain, scratches and pores, seen when the camera is close. Changes colour and bump. */
+void micro(vec2 w, float layer, float scale, float rock, inout vec3 col, inout vec2 bump, inout float ao) {
+  float k = smoothstep(0.7, 1.5, uMap.w); if (k <= 0.0) return; vec4 a, b; surface(w.yx * vec2(1, -1) + 37.0, layer, scale * (rock > 0.5 ? 0.36 : 0.29), false, a, b);
+  col *= 1.0 + (a.r - 0.5) * 0.75 * k; bump += (b.xy * 2.0 - 1.0) * 0.45 * k; ao *= mix(1.0, b.a, 0.6 * k);
+}
+/** A thin line: 1 in the middle, 0 at wide from it. */
+float line(float d, float wide) { float px = 0.7 / uMap.w; return smoothstep(wide + px, max(wide - px, 0.0), abs(d)); }
+/** Boards, slabs or worn plates on a floor: x along the floor, z from its front to its back (0..78). */
+void floorWork(vec2 q, float layer, inout vec3 col, inout vec2 bump, inout float rough) {
+  if (layer == 2.0 || layer == 3.0) { // boards with gaps and nails
+    float c = floor(q.x / 23.0), u = q.x - c * 23.0, h = hash(vec2(c, 4.0)); col *= 0.8 + 0.42 * h; float gap = line(u - 0.6, 0.9); col *= 1.0 - 0.8 * gap; bump.x += (line(u - 2.4, 1.0) - line(u - 21.5, 1.0)) * 0.7;
+    vec2 e = vec2(abs(u - 11.8) - 6.5, abs(q.y - 39.0) - 31.0) * vec2(1.0, 0.4); float nail = smoothstep(1.4, 0.8, length(e)); col = mix(col, vec3(0.05, 0.045, 0.04), nail * 0.85); if (h > 0.72) col *= 1.0 - 0.5 * line(u - 7.0 - 6.0 * noise(vec2(q.y * 0.08, c)), 0.35); // a split board
+  } else if (layer == 1.0 || layer == 6.0 || layer == 4.0 || layer == 5.0 || layer == 9.0) { // slabs or plates
+    float wide = layer == 6.0 ? 15.0 : layer == 1.0 ? 38.0 : 54.0, row = floor(q.y / 26.0), x = q.x + (layer == 6.0 || layer == 1.0 ? row * wide * 0.5 : 0.0), c = floor(x / wide), u = x - c * wide, h = hash(vec2(c, row + 9.0));
+    float gap = max(line(u - 0.5, 0.7), layer == 6.0 || layer == 1.0 ? line(q.y - row * 26.0 - 1.0, 1.8) : 0.0); col *= (0.88 + 0.24 * h) * (1.0 - 0.62 * gap); rough = mix(rough, 0.9, gap);
+    float crack = line(noise(q * vec2(0.09, 0.05) + c * 3.0) - 0.5, 0.012) * step(0.55, h); col *= 1.0 - 0.55 * crack;
+  }
+}
+/** Grass and weeds that stand on the front edge of soil. */
+float blades(vec2 w, float d, out vec3 col) {
+  col = vec3(0); if (d < -11.0 || uTop2.w != 13.0) return 0.0; vec2 foot = w + vec2(0, 1.5 - d); if (groundId(foot) != 1u) return 0.0; vec4 g = ground(foot + vec2(0, 1)); if (g.y > 8.0 || g.w - g.y > 6.0 || g.z > 0.2) return 0.0;
+  float a = 0.0; float clump = smoothstep(0.4, 0.75, noise(vec2(w.x * 0.045, 8.0))) * 0.8 + 0.2;
+  for (int i = 0; i < 3; i++) { float s = 2.3 + float(i) * 0.9, c = floor(w.x / s), h = hash(vec2(c, float(i) * 5.0 + 1.0)), tall = (2.5 + 8.0 * h * h) * clump, y = -d / tall; if (y > 1.0) continue;
+    float bend = (hash(vec2(c, float(i) + 20.0)) - 0.5) * 3.5 + uTime.z * 1.6 + sin(uTime.x * 1.7 + c * 0.7) * 0.35, x = w.x - (c + 0.5) * s - bend * y * y, k = line(x, 0.62 * (1.0 - y)); if (k > a) { a = k; col = mix(uTop2.rgb * 0.7, uTop.rgb * (0.9 + 0.5 * h), y); } }
+  return a;
+}
 /** The sides of the ground that run away from the player: tops of floors below the eye, undersides above it, walls left and right. Returns how solid. */
 float flank(vec2 w, bool two, out vec3 col, out vec2 n, out float rough, out float metal, out float ao, out vec3 light) {
   vec2 v = w - uLights.yz; float len = max(length(v), 0.01), far = len * uLights.w / (1.0 - uLights.w); v /= len;
@@ -54,6 +80,7 @@ float flank(vec2 w, bool two, out vec3 col, out vec2 n, out float rough, out flo
   // Two flat pictures, one for tops and undersides and one for walls.
   vec4 a, b; float side = smoothstep(0.35, 0.65, abs(n.x)); surface(side > 0.5 ? vec2(z, q.y) : vec2(q.x, z), layer, scale, two, a, b); vec2 bump = b.xy * 2.0 - 1.0; ao = b.a;
   col *= max(0.0, 1.0 + (a.r - 0.5)) * (1.0 + (a.g - 0.5) * vec3(0.3, 0.02, -0.28)); rough = clamp(rough + (b.z - 0.5) * 0.5, 0.05, 1.0);
+  if (two) { micro(side > 0.5 ? vec2(z, q.y) : vec2(q.x, z), layer, scale, 0.0, col, bump, ao); if (up > 0.5 && !soil && glow.a < 0.02) floorWork(vec2(q.x, z), layer, col, bump, rough); }
   float lump = noise(vec2(q.x * 0.05, z * 0.09)), fresh = smoothstep(5.0, 22.0, gr.w - gr.y);
   if (soil && up > 0.0) { // what grows on it, and the mud that is trodden into it
     vec4 ta, tb; surface(vec2(q.x, z), uTop2.w, uTop2.w > 12.5 ? 70.0 : 120.0, two, ta, tb); vec3 tc = mix(uTop.rgb, uTop2.rgb, clamp((0.65 - ta.r) * 1.4, 0.0, 1.0)) * (1.0 + (ta.r - 0.5) * 0.75);
@@ -85,6 +112,7 @@ void main() {
 
   vec3 sc = vec3(0), sg = vec3(0); vec2 sn = vec2(0); float sr = 1.0, sm = 0.0, so = 1.0, flat_ = 0.0;
   if (p.a < 0.996) flat_ = flank(w, two, sc, sn, sr, sm, so, sg);
+  if (p.a < 0.5 && two && d < 0.5) { vec3 gc; float ga = blades(w, d, gc); if (ga > 0.0) { sc = mix(sc, gc, ga / max(ga, flat_)); sn = mix(sn, vec2(0.2, -0.4), ga); sr = 0.8; so = mix(so, 0.95, ga); flat_ = max(flat_, ga); sm *= 1.0 - ga; } }
   // Craters in thick ground show a wall behind them. Thin things (also tall ones) leave nothing.
   float wall = 0.0;
   if (p.a < 0.996 && flat_ < 0.99) { vec2 q = deep(w, 1.0); q.y = min(q.y, uMap.y - 2.0); vec4 e = ground(q); if (e.w > 28.0) wall = smoothstep(28.0, 48.0, min(e.w, min(ground(q - vec2(26, 0)).w, ground(q + vec2(26, 0)).w))); }
@@ -140,6 +168,23 @@ void main() {
     col = mix(col, vec3(luma(col)) * vec3(1.5, 1.45, 1.5) + 0.02, stone * 0.55);
     col = mix(col, mix(col, vec3(luma(col)), 0.2) * 0.83, deep);
     col *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.12, abs(deep - 0.5)));
+  }
+  if (two) {
+    micro(id == 1u ? w + (vec2(noise(w * 0.012), noise(w * 0.012 + 31.0)) - 0.5) * 30.0 : w, layer, scale, deep, col, bump, ao);
+    if (id == 1u && deep < 0.5 && layer == 0.0) { // roots that hang from the turf, darker bands of soil, small bright stones
+      float c = floor(w.x / 21.0), h = hash(vec2(c, 51.0)), long_ = 16.0 + 46.0 * h * h, y = (depth - thick) / long_;
+      if (y > 0.0 && y < 1.0 && h > 0.35 && fresh < 0.3) { float x = w.x - (c + 0.3 + 0.4 * hash(vec2(c, 7.0))) * 21.0 + (noise(vec2(w.y * 0.11, c)) - 0.5) * 11.0 * y + (noise(vec2(w.y * 0.35, c)) - 0.5) * 3.0, r = line(x, 0.9 * (1.0 - y) + 0.15); r = max(r, 0.8 * line(x - (y - 0.35) * 14.0, 0.4) * step(0.35, y) * step(y, 0.75)); col = mix(col, min(vec3(0.15, 0.095, 0.055) * (0.7 + h), col * 0.42), r * 0.8); bump.x += r * 0.4 * sign(x); }
+      float band = noise(vec2(w.x * 0.006, was * 0.09)); col *= 1.0 - 0.2 * smoothstep(0.55, 0.75, band);
+    }
+    if (id != 1u && glow.a < 0.02) {
+      // Paint and edges are chipped, dirt runs down from the edges, stone is cracked and steel is riveted.
+      float chip = smoothstep(0.52, 0.6, noise(w * 0.33) * 0.6 + noise(w * 0.09 + 5.0) * 0.4 + (1.0 - smoothstep(0.5, 4.0, d)) * 0.16 - 0.06) * (1.0 - smoothstep(2.0, 7.0, d));
+      vec3 under = metal > 0.3 ? vec3(0.3, 0.13, 0.06) : layer == 5.0 ? vec3(0.34, 0.33, 0.31) : col * 1.55 + 0.02; col = mix(col, under * (0.7 + a.r * 0.6), chip * 0.75); rough = mix(rough, 0.85, chip); if (layer == 5.0) metal = mix(metal, 0.4, chip * 0.5);
+      float runs = noise(vec2(w.x * 0.42, w.y * 0.02)) * noise(vec2(w.x * 0.13, 2.0)); col *= 1.0 - 0.5 * smoothstep(0.26, 0.5, runs) * smoothstep(60.0, 4.0, depth);
+      if (layer == 1.0 || layer == 6.0) { float cr = line(noise(w * 0.035 + 11.0) + noise(w * 0.12) * 0.25 - 0.62, 0.007) * smoothstep(0.45, 0.6, noise(w * 0.012 + 3.0)); col *= 1.0 - 0.7 * cr; bump += cr * 0.3; }
+      if (metal > 0.3 && d > 2.0) { float s = 17.0, x = w.x - (floor(w.x / s) + 0.5) * s; vec2 e = vec2(x, d - 5.0); float r = length(e); float rv = smoothstep(1.9, 1.3, r); col *= 1.0 - 0.35 * line(r - 2.1, 0.5) * step(depth, 12.0); bump = mix(bump, e * 0.5, rv * step(depth, 12.0)); }
+      if (layer == 2.0 && d > 1.5) { vec2 s = vec2(46.0, 60.0), c = floor(w / s), e = abs(w - (c + 0.5) * s) - vec2(18.0, 0.0); float r = length(vec2(e.x, d - 4.0)); float nl = smoothstep(1.35, 0.8, r); col = mix(col, vec3(0.05, 0.045, 0.04), nl * 0.9); col *= 1.0 - 0.3 * smoothstep(9.0, 0.0, w.y - (w.y - depth + 4.0)) * line(e.x, 0.8) * step(d, 14.0); }
+    }
   }
   // Magma and hot rock: the cracks shine.
   float hot = glow.a * 2.0;

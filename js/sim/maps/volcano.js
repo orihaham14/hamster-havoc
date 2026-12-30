@@ -204,9 +204,10 @@ export default {
     for (let i = 0; i < 14; i++) { const p = (t * 0.05 + i / 14) % 1; ell(c, 2300 + Math.sin(i * 2.3 + t * 0.3) * 60 * p + p * p * 420, 560 - p * 520, 40 + p * 130, 34 + p * 90, `rgba(70,32,56,${0.55 * (1 - p)})`, null); }
     const q = c.createRadialGradient(2300, 640, 10, 2300, 640, 240); q.addColorStop(0, 'rgba(255,190,60,.85)'); q.addColorStop(1, 'rgba(255,90,20,0)'); c.fillStyle = q; c.fillRect(2060, 400, 480, 480);
     // Inside the mountain.
-    for (const v of TUBES) for (let x = v.f[0][0]; x < v.f[v.f.length - 1][0]; x += 6) {
-      const f = at(v.f, x + 3); const top = Math.max(at(CONE, x + 3) + 4, f - v.h - 18);
-      if (f + 4 > top) r(x, top, 6.6, f + 6 - top, '#2a0f1e');
+    for (const v of TUBES) {
+      const end = v.f[v.f.length - 1][0]; const low = []; c.beginPath();
+      for (let x = v.f[0][0]; x <= end; x += 6) { const f = at(v.f, x); const top = Math.min(f + 6, Math.max(at(CONE, x) + 4, f - v.h - 18)); c.lineTo(x, top); low.push([x, f + 6]); }
+      for (const [x, y] of low.reverse()) c.lineTo(x, y); c.fillStyle = '#2a0f1e'; c.fill();
     }
     for (let x = HALL.x - HALL.rw; x < HALL.x + HALL.rw; x += 6) { const top = hallTop(x + 3) - 6; r(x, top, 6.6, HALL.f + 4 - top, '#3c1220'); }
     for (const [x, w] of [[2180, 34], [2410, 22]]) {

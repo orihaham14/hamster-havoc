@@ -77,6 +77,7 @@ void main() {
     // Paint loses its colour, gets stained and streaked, and stands out a little where it changes.
     s = mix(s, l * vec3(1.03, 0.98, 0.9), uWear.x); s *= 1.0 + (g.r - 0.5) * 0.62 + (h.r - 0.5) * 0.42; s = mix(s, s * vec3(0.5, 0.42, 0.34), dirt * 0.62);
     s *= 0.86; if (two) { vec2 e = vec2(1.6, 1.6) * uRes.zw; vec4 q = texture(uScene, vUv + e * vec2(-1, 1) * sign(uSun.x) * -1.0); s *= 1.0 + clamp((l - luma(q.rgb)) * 0.9, -0.32, 0.4) + (g.a - h.a) * 0.2; }
+    if (two && uMap.w > 0.8) { vec4 f = texture(uAlb, vec3(w / 27.0 + 0.7, 6.0)); s *= 1.0 + (f.r - 0.5) * 0.45; float cr = abs(noise(w * 0.028 + 40.0) + noise(w * 0.11) * 0.3 - 0.65); s *= 1.0 - 0.3 * smoothstep(0.008, 0.002, cr) * smoothstep(0.45, 0.6, noise(w * 0.009 + 21.0)); } // grain and cracks
     if (uWear.y > 0.0) {
       float up = uWear.z - w.y, t = mix(0.2, 0.46, uWear.y) * smoothstep(4.0, 90.0, up) + uWear.y * 0.23 * smoothstep(60.0, 260.0, up), rim; // the higher, the more is gone
       for (int i = 0; i < 6; i++) if (w.x > uHouse[i].x && w.x < uHouse[i].z && w.y > uHouse[i].y && w.y < uHouse[i].w) t = min(t, uWear.y * 0.42);

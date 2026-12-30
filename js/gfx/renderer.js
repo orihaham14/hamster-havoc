@@ -15,7 +15,7 @@ import { Echo } from './echo.js';
 import { WAR } from './war.js';
 
 /** How thick the ground looks. */
-const DEEP = 74;
+const DEEP = 50;
 /** Most pixels drawn at each quality. */
 const PIXELS = [0, 0.6e6, 1.15e6, 2.4e6];
 export const lin = (h) => [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
@@ -106,7 +106,7 @@ export class Renderer {
   begin(view, dt, cx, cy) {
     const z = view.zoom; const w = view.w / z; const h = view.h / z; this.time += dt; this.dt = dt; this.box = [cx - w / 2, cy - h / 2, w, h]; this.count = 0;
     // Everything gets smaller towards this spot, a little above the middle, so one sees the top of most floors.
-    this.eye = [cx, cy - h * 0.42, Math.min(0.095, DEEP / w)];
+    this.eye = [cx, cy - h * 0.3, Math.min(0.07, DEEP / w)];
     this.lighting.lights(this, view); this.particles.update(this, dt, view);
   }
   /** `back` and `front` are canvases the size of the screen; `skyAt` places the three far layers as [x, y, w, h] in uv. */
