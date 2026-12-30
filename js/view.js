@@ -7,7 +7,7 @@ import { TEAM, ICON, THEMES, drawHamster, paintTerrain, plankPaint, paintSky, La
 import { paintRooms, paintFalling, Rooms } from './rooms.js';
 import { SFX } from './sound.js';
 import { Renderer } from './gfx/renderer.js';
-import { closeUp, CLOSE, leash, Shaker, humming } from './camera.js';
+import { CLOSE, leash, Shaker, humming } from './camera.js';
 
 const INK = '#2b1a14';
 const FONT = '"Lilita One", "Arial Rounded MT Bold", system-ui, sans-serif';
@@ -32,13 +32,11 @@ export class View {
     this.glcv = document.getElementById('world'); this.back = sheet(); this.front = sheet(); this.slow = 0; this.frames = 0;
     this.cam = { x: sim.active.x, y: sim.active.y - 60, z: 1 };
     this.user = 1; this.manual = 0; this.shaker = new Shaker(); this.time = 0; this.breath = 1; this.linger = null;
-    this.close = closeUp.get() === 'on'; this.goal = 0; if (this.close) this.user = CLOSE.zoom;
+    this.close = !!sim.cfg.close; if (this.close) this.user = CLOSE.zoom;
     this.parts = []; this.floats = []; this.shown = new Map(); this.target = null;
     this.setSim(sim);
     this.setGraphics(graphics());
   }
-  /** Close-up: stay near the hamster that plays. The zoom glides there and back. */
-  setClose(on) { closeUp.set(on ? 'on' : 'off'); this.close = on; this.goal = on ? CLOSE.zoom : 1; this.manual = 0; this.linger = null; }
   /** Weapons that are aimed by tapping a far spot must be able to look there, also in close-up. */
   get roam() { const s = this.sim.s; const W = WEAPONS[s.weapon]; return !this.close || (s.phase === 'play' && W?.kind === 'target' && !W.reachRing); }
   /** 1 for something on screen, less the farther away it is. */
@@ -92,7 +90,7 @@ export class View {
   pan(dx, dy) { this.cam.x -= dx / this.zoom; this.cam.y -= dy / this.zoom; this.manual = 1; }
   pinch(k, px, py) {
     const [x, y] = this.toWorld(px, py);
-    this.goal = 0; this.user = this.close ? Math.min(CLOSE.max, Math.max(CLOSE.min, this.user * k)) : Math.min(2, Math.max(this.least, this.user * k));
+    this.user = this.close ? Math.min(CLOSE.max, Math.max(CLOSE.min, this.user * k)) : Math.min(2, Math.max(this.least, this.user * k));
     const [a, b] = this.toWorld(px, py); this.cam.x += x - a; this.cam.y += y - b; this.manual = 1;
   }
 
@@ -159,7 +157,6 @@ export class View {
 
   draw(dt, ui) {
     const { sim } = this; const s = sim.s; const f = Math.min(3, dt * 60); this.time += dt;
-    if (this.goal) { this.user += (this.goal - this.user) * (1 - Math.pow(0.9, f)); if (Math.abs(this.goal - this.user) < 0.005) { this.user = this.goal; this.goal = 0; } }
     // In close-up the camera steps back a little while something flies.
     const wide = this.close && (s.shotsFlying.some((q) => q.w !== 'keg') || (this.linger && this.time < this.linger.till)); this.breath += ((wide ? 0.78 : 1) - this.breath) * (1 - Math.pow(0.94, f));
     const [fx, fy] = this.focus();

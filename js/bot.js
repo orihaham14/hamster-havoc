@@ -51,7 +51,7 @@ function fork(sim) {
   const g = Object.create(sim); const s = sim.s;
   g.s = {
     ...s, inp: { m: 0, v: 0 }, hams: s.hams.map((h) => Object.assign(copy(h), { items: h.items.slice() })), props: s.props.map(copy), crates: s.crates.map(copy),
-    cars: s.cars.map((c) => Object.assign(copy(c), { hits: c.hits.slice() })), stock: s.stock.map((t) => ({ ...t })), shotsFlying: [], flames: [], pops: [], foams: [], falls: [], ops: [], burst: null, rng: (Math.random() * 2 ** 31) | 0,
+    cars: s.cars.map((c) => Object.assign(copy(c), { hits: c.hits.slice() })), stock: s.stock.map((t) => ({ ...t })), shotsFlying: [], flames: [], pops: [], foams: [], falls: [], cuts: [], loose: [], ops: [], burst: null, rng: (Math.random() * 2 ** 31) | 0,
   };
   g.town = { shake() {}, blast() {} };
   g.emit = g.settle = g.change = g.crater = g.coat = () => {};

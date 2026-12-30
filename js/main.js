@@ -1,5 +1,5 @@
 import { View, GRAPHICS, graphics, warm } from './view.js';
-import { closeUp, shakes, SHAKES } from './camera.js';
+import { shakes, SHAKES } from './camera.js';
 import { Match } from './match.js';
 import { Link } from './net.js';
 import { Bot, LEVELS, LEVEL_IDS } from './bot.js';
@@ -20,6 +20,8 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(SAVE + k)); } catch { return null; } },
   set(k, v) { try { if (v === null) localStorage.removeItem(SAVE + k); else localStorage.setItem(SAVE + k, JSON.stringify(v)); } catch { /* storage is optional */ } },
 };
+/** In the room settings only: the host's tablet picks a map when the match starts. */
+const ANY = 'random';
 const TIMES = [20, 30, 45, 60, 90];
 const stage = $('stage');
 
@@ -27,7 +29,7 @@ const stage = $('stage');
 
 const names = ['Red Cheeks', 'Blue Whiskers'];
 const savedTeams = store.get('teams');
-const cfg = { map: 'bigkitchen', size: 4, time: 45, seed: 1, level: 'normal', ...cleanOptions(store.get('cfg') || {}) };
+const cfg = { map: 'bigkitchen', size: 4, time: 45, seed: 1, close: true, level: 'normal', ...cleanOptions(store.get('cfg') || {}) };
 const teams = [0, 1].map((t) => cleanTeam(savedTeams?.[t], t));
 let versus = false; // choosing a match against the bot
 let match = null; let view = null; let link = null; let online = null; // online: {host, me, ready, theirs, started}
@@ -39,14 +41,19 @@ function cleanTeam(v, t) {
 }
 function cleanOptions(v) {
   const o = {};
-  if (MAP_IDS.includes(v?.map)) o.map = v.map;
+  if (v?.map === ANY || MAP_IDS.includes(v?.map)) o.map = v.map;
+  if (typeof v?.close === 'boolean') o.close = v.close;
   if (Number.isInteger(v?.size) && v.size >= 1 && v.size <= 8) o.size = v.size;
   if (TIMES.includes(v?.time)) o.time = v.time;
   if (Number.isInteger(v?.seed)) o.seed = v.seed;
   if (LEVEL_IDS.includes(v?.level)) o.level = v.level;
   return o;
 }
-const cleanCfg = (v) => ({ map: 'meadow', size: 4, time: 45, seed: 1, ...cleanOptions(v), teams: [0, 1].map((t) => cleanTeam(v?.teams?.[t], t)), ...(v?.bot === true && { bot: true }) });
+const cleanCfg = (v) => { const c = { map: 'meadow', size: 4, time: 45, seed: 1, close: true, ...cleanOptions(v), teams: [0, 1].map((t) => cleanTeam(v?.teams?.[t], t)), ...(v?.bot === true && { bot: true }) }; if (c.map === ANY) c.map = 'meadow'; return c; };
+/** The settings both tablets share. */
+const options = () => ({ map: cfg.map, size: cfg.size, time: cfg.time, close: cfg.close });
+/** Never the same map twice in a row. */
+function anyMap() { const last = store.get('last'); const list = MAP_IDS.filter((id) => id !== last); return list[Math.floor(Math.random() * list.length)]; }
 
 function show(name) {
   for (const s of ['home', 'setup', 'hud']) $(s).hidden = s !== name;
@@ -121,25 +128,27 @@ function openSetup() {
     b.dataset.map = id; b.onclick = () => { cfg.map = id; SFX.tap(); changed(); };
     return b;
   }));
+  const any = el('button', { className: 'map' }, el('div', { className: 'any', textContent: '?' }), el('span', { textContent: 'Random map' })); any.dataset.map = ANY; any.onclick = () => { cfg.map = ANY; SFX.tap(); changed(); };
+  $('maps').prepend(any);
   setTimeout(loadThumbs, 60);
   refresh();
   document.querySelector(`[data-map="${cfg.map}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
 function changed() {
-  store.set('cfg', { map: cfg.map, size: cfg.size, time: cfg.time, level: cfg.level }); store.set('teams', teams);
+  store.set('cfg', { ...options(), level: cfg.level }); store.set('teams', teams);
   if (online) { online.ready = false; if (online.host) sendCfg(); sendMe(); }
   refresh();
 }
 function refresh() {
   if ($('setup').hidden) return;
   const host = !online || online.host;
-  const near = closeUp.get() === 'on'; $('b-close').textContent = near ? 'On' : 'Off'; $('b-close').setAttribute('aria-pressed', near);
   for (const b of document.querySelectorAll('[data-level]')) b.setAttribute('aria-pressed', b.dataset.level === cfg.level);
   $('level-text').textContent = LEVELS[cfg.level].text;
+  $('b-close').textContent = cfg.close ? 'On' : 'Off'; $('b-close').setAttribute('aria-pressed', cfg.close); $('b-close').disabled = !host;
   $('size').textContent = cfg.size; $('time').textContent = cfg.time;
   for (const b of document.querySelectorAll('.step button')) b.disabled = !host;
   for (const b of document.querySelectorAll('.map')) { b.disabled = !host && b.dataset.map !== cfg.map; b.setAttribute('aria-pressed', b.dataset.map === cfg.map); }
-  $('map-text').textContent = MAPS[cfg.map].text || 'A quick map for a short game.';
+  $('map-text').textContent = cfg.map === ANY ? 'A surprise. The map is picked when the match starts.' : MAPS[cfg.map].text || 'A quick map for a short game.';
   const editing = document.activeElement?.closest?.('.squad input');
   if (!editing) $('teams').replaceChildren(...[0, 1].map(squad));
   const s = $('b-start'); const n = $('net');
@@ -184,7 +193,7 @@ function howTo() {
     'Walk with the arrows. Jump while walking to go far, or while standing to go high.',
     'Drag near your hamster to aim. Hold Fire for more power and let go to shoot.',
     'Drag anywhere else to look around, and pinch to zoom.',
-    'With the close-up camera on, the view stays near the hamster that plays. It lets you look further while you place an air strike or another far target. Each tablet chooses for itself.',
+    'The close-up camera keeps the view near the hamster that plays. You can look further while you place an air strike or another far target. It is switched on or off before the match, for both players.',
     'You get one attack per turn, then five seconds to hide. Digging does not count as an attack.',
     'Big maps have working parts. Stand on a pipe or a toaster and a button appears to use it, twice per turn.',
     'Fire burns each hamster once per turn. It also burns planks, sets off barrels and makes popcorn foam explode.',
@@ -214,7 +223,7 @@ function goOnline(host, code) {
   link.open().catch(() => { if (online) { online.fail = window.claude ? 'Could not connect. Here, both players must be signed in to Claude and invited to this page.' : 'Could not connect. Check the internet and try again.'; refresh(); } });
   openSetup();
 }
-const sendCfg = () => link?.send({ t: 'cfg', cfg: { map: cfg.map, size: cfg.size, time: cfg.time } });
+const sendCfg = () => link?.send({ t: 'cfg', cfg: options() });
 const sendMe = () => online && link?.send({ t: 'me', team: teams[online.me], ready: online.ready });
 function met() {
   if (!online) return;
@@ -344,7 +353,7 @@ function quit() { closeModal(); leave(); match = view = null; show('home'); }
 function menu() {
   const p = el('p', { textContent: online ? `Room ${online.code}. The clock keeps running.` : 'The match is paused and saved at the start of each turn.' }); ui.pause = !online;
   const back = () => { ui.pause = false; closeModal(); };
-  modal('Menu', p, [['Keep playing', back, 'red'], [muted ? 'Sound on' : 'Sound off', () => { setMuted(!muted); menu(); }], [`Graphics: ${graphics()}`, () => { view.setGraphics(GRAPHICS[(GRAPHICS.indexOf(graphics()) + 1) % GRAPHICS.length]); menu(); }], [`Close-up camera: ${closeUp.get()}`, () => { view.setClose(!view.close); menu(); }], [`Shaking: ${shakes.get()}`, () => { shakes.set(SHAKES[(SHAKES.indexOf(shakes.get()) + 1) % SHAKES.length]); view.shaker.hit(9); menu(); }], ['Full screen', () => { document.documentElement.requestFullscreen?.().catch(() => {}); back(); }], ['How to play', () => { ui.pause = false; howTo(); }], ['End my turn', () => { match.input('e'); back(); }], ['Leave', () => { ui.pause = false; if (online) store.set('room', { code: online.code, at: Date.now() }); quit(); }]]);
+  modal('Menu', p, [['Keep playing', back, 'red'], [muted ? 'Sound on' : 'Sound off', () => { setMuted(!muted); menu(); }], [`Graphics: ${graphics()}`, () => { view.setGraphics(GRAPHICS[(GRAPHICS.indexOf(graphics()) + 1) % GRAPHICS.length]); menu(); }], [`Shaking: ${shakes.get()}`, () => { shakes.set(SHAKES[(SHAKES.indexOf(shakes.get()) + 1) % SHAKES.length]); view.shaker.hit(9); menu(); }], ['Full screen', () => { document.documentElement.requestFullscreen?.().catch(() => {}); back(); }], ['How to play', () => { ui.pause = false; howTo(); }], ['End my turn', () => { match.input('e'); back(); }], ['Leave', () => { ui.pause = false; if (online) store.set('room', { code: online.code, at: Date.now() }); quit(); }]]);
 }
 
 // ---- touch, mouse and keyboard ---------------------------------------------------------------------
@@ -426,12 +435,13 @@ $('b-create').onclick = () => goOnline(true, Array.from(crypto.getRandomValues(n
 $('join').onsubmit = (e) => { e.preventDefault(); const c = $('code').value.toUpperCase().replace(/[^A-Z]/g, ''); $('code').blur(); if (c.length === 4) goOnline(false, c); else { $('code').value = ''; $('code').placeholder = '4 English letters'; } };
 $('b-rejoin').onclick = () => goOnline(false, store.get('room').code);
 $('b-resume').onclick = () => { const v = store.get('save'); try { const c = cleanCfg(v.cfg); versus = !!c.bot; if (c.level) cfg.level = c.level; begin({ cfg: c, saved: v.s }); } catch { store.set('save', null); match = view = null; show('home'); } };
-$('b-close').onclick = () => { closeUp.set(closeUp.get() === 'on' ? 'off' : 'on'); SFX.tap(); refresh(); };
+$('b-close').onclick = () => { cfg.close = !cfg.close; SFX.tap(); changed(); };
 $('b-how').onclick = howTo; $('b-menu').onclick = menu; $('b-back').onclick = quit;
 $('b-start').onclick = () => {
   if (online && !online.host) { online.ready = !online.ready; sendMe(); refresh(); return; }
-  const c = { map: cfg.map, size: cfg.size, time: cfg.time, seed: Math.floor(Math.random() * 2 ** 30), teams: teams.map((t) => ({ name: t.name, roles: t.roles.slice() })), ...(versus && { bot: true, level: cfg.level }) };
+  const c = { ...options(), map: cfg.map === ANY ? anyMap() : cfg.map, seed: Math.floor(Math.random() * 2 ** 30), teams: teams.map((t) => ({ name: t.name, roles: t.roles.slice() })), ...(versus && { bot: true, level: cfg.level }) };
   if (versus) c.teams[1].name = botName();
+  store.set('last', c.map);
   if (online) link.send({ t: 'start', cfg: c }); begin({ cfg: c, me: online ? 0 : -1 });
 };
 for (const b of document.querySelectorAll('[data-size]')) b.onclick = () => { cfg.size = Math.min(8, Math.max(1, cfg.size + Number(b.dataset.size))); SFX.tap(); changed(); };

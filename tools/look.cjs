@@ -20,7 +20,7 @@ srv.listen(0, async () => {
     await p.waitForFunction(() => window.HH.view); await p.addStyleTag({ content: '#hud,#banner{opacity:0}' });
     const spots = E.AT ? E.AT.split(';').map((q) => q.split(',').map(Number)) : [null, 'water'];
     for (const at of spots) {
-      await p.evaluate(([at, z]) => { const v = HH.view; const s = HH.match.s; v.user = z; if (at === 'water') v.look(v.sim.T.w * 0.5, s.water - 120); else if (at) v.look(...at); else v.look(v.sim.active.x, v.sim.active.y - 30); }, [at, +(E.ZOOM || 1)]);
+      await p.evaluate(([at, z]) => { const v = HH.view; const s = HH.match.s; v.close = false; v.user = z; if (at === 'water') v.look(v.sim.T.w * 0.5, s.water - 120); else if (at) v.look(...at); else v.look(v.sim.active.x, v.sim.active.y - 30); }, [at, +(E.ZOOM || 1)]);
       await p.waitForTimeout(+(E.WAIT || 1500));
       if (E.DO) { await p.evaluate((code) => { const v = HH.view; const m = HH.match; new Function('v', 'sim', 's', 'm', code)(v, m.sim, m.s, m); }, E.DO); await p.waitForTimeout(+(E.AFTER || 150)); }
       row.push((await p.screenshot()).toString('base64'));
