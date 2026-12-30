@@ -16,6 +16,9 @@ const LEVEL = { auto: 3, high: 3, medium: 2, low: 1 };
 const setting = { get() { try { const v = localStorage.getItem('hh.graphics'); return GRAPHICS.includes(v) ? v : 'auto'; } catch { return 'auto'; } }, set(v) { try { localStorage.setItem('hh.graphics', v); } catch { /* storage is optional */ } }, slow() { try { return Number(localStorage.getItem('hh.level')) || 3; } catch { return 3; } }, setSlow(v) { try { localStorage.setItem('hh.level', v); } catch { /* same */ } } };
 export const graphics = setting.get;
 let engine; // the one Renderer, made when the first match starts; null when this device cannot
+let level; // what 'auto' uses now; each visit tries one step better than the last one needed
+/** Gets the renderer ready while the players are still choosing, so the match starts at once. */
+export function warm() { if (engine === undefined && graphics() !== 'classic') engine = Renderer.make(document.getElementById('world')); }
 const sheet = () => { const cv = document.createElement('canvas'); return { cv, c: cv.getContext('2d') }; };
 
 /** Draws a match. Reads the simulation, never changes it. */
@@ -35,7 +38,7 @@ export class View {
     setting.set(v); if (v !== 'classic' && engine === undefined) engine = Renderer.make(this.glcv);
     this.R = v !== 'classic' && engine && !engine.lost ? engine : null; this.auto = v === 'auto'; this.slow = this.frames = 0;
     this.glcv.hidden = !this.R;
-    if (this.R) { this.R.quality = this.auto ? setting.slow() : LEVEL[v]; this.fill(); }
+    if (this.R) { this.R.quality = this.auto ? (level ??= Math.min(3, setting.slow() + 1)) : LEVEL[v]; this.fill(); }
     this.resize();
   }
   /** Hands the match's map to the renderer. */
@@ -70,7 +73,7 @@ export class View {
     this.slow += dt; if (this.frames < 210) return;
     const mean = this.slow / (this.frames - 89); this.frames = 60; this.slow = 0;
     if (mean < 1 / 42) return;
-    if (this.R.quality > 1) { this.R.quality--; setting.setSlow(this.R.quality); this.resize(); }
+    if (this.R.quality > 1) { this.R.quality--; level = this.R.quality; setting.setSlow(level); this.resize(); }
   }
   get zoom() { return this.base * this.user; }
   toWorld(px, py) { return [(px - this.w / 2) / this.zoom + this.cam.x, (py - this.h / 2) / this.zoom + this.cam.y]; }
@@ -149,6 +152,7 @@ export class View {
     const on = (q, d, clear) => { this.c = q; q.setTransform(1, 0, 0, 1, 0, 0); q.globalAlpha = 1; if (clear) q.clearRect(0, 0, q.canvas.width, q.canvas.height); const k = d * z; q.setTransform(k, 0, 0, k, d * (this.w / 2 - cx * z), d * (this.h / 2 - cy * z)); return q; };
     const { R } = this;
     if (R?.lost) { this.R = null; this.glcv.hidden = true; this.resize(); return this.draw(0, ui); }
+    if (!R && engine?.restored && graphics() !== 'classic') { engine = Renderer.make(this.glcv); this.setGraphics(graphics()); return this.draw(0, ui); }
     if (R) {
       this.pace(dt); R.begin(this, dt, cx, cy);
       this.map.back?.(on(this.back.c, this.bd, true), this);

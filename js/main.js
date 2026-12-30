@@ -1,4 +1,4 @@
-import { View, GRAPHICS, graphics } from './view.js';
+import { View, GRAPHICS, graphics, warm } from './view.js';
 import { Match } from './match.js';
 import { Link } from './net.js';
 import { Sim } from './sim/sim.js';
@@ -106,7 +106,7 @@ function drawHome(t) {
 
 function editable(t) { return !online || t === online.me; }
 function openSetup() {
-  show('setup');
+  show('setup'); setTimeout(warm, 400);
   const host = !online || online.host;
   $('setup-title').textContent = online ? 'Online game' : 'One tablet';
   $('maps').replaceChildren(...MAP_IDS.map((id) => {

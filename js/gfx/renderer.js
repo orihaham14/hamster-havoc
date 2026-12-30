@@ -33,7 +33,8 @@ export class Renderer {
   }
   constructor(canvas, gl) {
     this.cv = canvas; this.gl = gl; this.kit = new GLKit(gl); this.kit.pickHdr(); this.quality = 3; this.time = 0; this.lost = false;
-    canvas.addEventListener('webglcontextlost', () => { this.lost = true; });
+    // Tablets may take the graphics memory away while the game is in the background.
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.restored = true; });
     this.ubo = gl.createBuffer(); this.data = new Float32Array(9 * 4 + MAX_LIGHTS * 8); gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferData(gl.UNIFORM_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
     this.backdrop = this.kit.program(BACKDROP); this.count = 0;
     this.materials = new Materials(this); this.lighting = new Lighting(this); this.particles = new Particles(this); this.water = new Water(this); this.atmosphere = new Atmosphere(this); this.post = new Post(this);

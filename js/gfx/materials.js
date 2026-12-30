@@ -34,7 +34,8 @@ void backWall(vec2 w, float d, bool two, out vec3 col, out vec2 n, out float ao)
 }
 
 void main() {
-  vec2 w = world(vUv); vec2 uv = w / uMap.xy;
+  vec2 w = world(vUv); if (w.y < uMap.y + 200.0) w.y = min(w.y, uMap.y - 2.0); // the ground goes on below the map
+  vec2 uv = w / uMap.xy;
   oAlbedo = vec4(0); oNormal = vec4(0.5, 0.5, 1, 0); oGlow = vec4(0, 0, 0, 1);
   if (w.x < 0.0 || w.y < 0.0 || w.x > uMap.x || w.y > uMap.y) return;
   vec4 p = texture(uPaint, uv); vec4 gr = ground(w); float d = gr.x, depth = gr.y, burnt = gr.z, was = gr.w;

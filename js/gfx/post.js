@@ -48,9 +48,9 @@ void main() {
     c = clamp(c + (c - (a + b + d + e) * 0.25) * uFx.z, min(c, min(min(a, b), min(d, e))), max(c, max(max(a, b), max(d, e))));
   }
   c = (c + texture(uBloom, vUv).rgb * uFx.x) * uGain;
-  // Untouched up to 0.8, then a soft shoulder that keeps the hue; only very hot colours turn towards white.
+  // Untouched up to 0.8, then a soft shoulder. Hot orange turns to yellow like real fire; only the very hottest goes white.
   float m = max(c.r, max(c.g, c.b));
-  if (m > 0.8) { float t = 0.8 + 0.2 * (1.0 - exp((0.8 - m) * 5.0)); c = mix(c * (t / m), vec3(t), smoothstep(1.2, 6.0, m) * 0.85); }
+  if (m > 0.8) { float t = 0.8 + 0.2 * (1.0 - exp((0.8 - m) * 5.0)); vec3 each = mix(c, 0.8 + 0.2 * (1.0 - exp((0.8 - c) * 5.0)), step(0.8, c)); c = mix(c * (t / m), each, smoothstep(1.0, 2.2, m)); c = mix(c, vec3(t), smoothstep(3.5, 12.0, m) * 0.7); }
   vec3 q = sqrt(clamp(c, 0.0, 1.0)) * ((LUT - 1.0) / LUT) + 0.5 / LUT; // the tables are looked up by square root of the light
   vec3 g = texture(uLut, q).rgb; if (uFx.w > 0.0) g = mix(g, texture(uLut2, q).rgb, uFx.w);
   vec2 v = (vUv - 0.5) * vec2(1.45, 1.25); g *= 1.0 - (uFx.y + uFx.w * 0.2) * smoothstep(0.25, 1.0, dot(v, v));
@@ -115,7 +115,7 @@ export class Post {
     p = this.down;
     for (let i = 1; i < chain.length; i++) {
       kit.begin(p, chain[i]); kit.bind(p, 'uSrc', chain[i - 1].tex[0]); gl.uniform2f(p.u.uTexel, 1 / chain[i - 1].w, 1 / chain[i - 1].h);
-      gl.uniform1f(p.u.uHalo, i === 1 ? 0.12 : 0); kit.fill();
+      gl.uniform1f(p.u.uHalo, i === 1 ? 0.07 : 0); kit.fill();
     }
     p = this.up; gl.enable(gl.BLEND); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); gl.blendColor(0, 0, 0, 0.68);
     for (let i = chain.length - 2; i >= 0; i--) { kit.begin(p, chain[i]); kit.bind(p, 'uSrc', chain[i + 1].tex[0]); gl.uniform2f(p.u.uTexel, 1 / chain[i + 1].w, 1 / chain[i + 1].h); kit.fill(); }

@@ -21,8 +21,8 @@ uniform sampler2D uSoft, uBack;
 /** Walks towards the sun. With open false, ground around the start does not count until the air is reached. */
 float sunSeen(vec2 p, bool open) {
   vec2 dir = normalize(uSun.xy + vec2(0, -1e-4)); float t = open ? 0.0 : 5.0, seen = 1.0;
-  int steps = uTime.w > 2.5 ? 15 : uTime.w > 1.5 ? 10 : 6; float least = uTime.w > 2.5 ? 10.0 : uTime.w > 1.5 ? 14.0 : 30.0;
-  for (int i = 0; i < 15; i++) {
+  int steps = uTime.w > 2.5 ? 20 : uTime.w > 1.5 ? 10 : 6; float least = uTime.w > 2.5 ? 6.0 : uTime.w > 1.5 ? 14.0 : 30.0;
+  for (int i = 0; i < 20; i++) {
     if (i >= steps) break;
     float air = -groundDist(p + dir * t); open = open || air > 1.0;
     if (open) seen = min(seen, mix(clamp((air + 5.0) / (8.0 + t * 0.2), 0.0, 1.0), 1.0, smoothstep(170.0, 360.0, t)));
@@ -56,7 +56,7 @@ void main() {
     float k = falloff(i, w); if (k <= 0.0) continue;
     // The ground blocks the stronger lights.
     if (uTime.w > 2.5 && k * uLightCol[i].w * uLightPos[i].w > 24.0) {
-      vec2 d = uLightPos[i].xy - w; float seen = 1.0; 
+      vec2 d = uLightPos[i].xy - w; float seen = 1.0;
       for (int j = 0; j < 7; j++) seen = min(seen, clamp(0.75 - groundDist(w + d * ((float(j) + 0.6) / 8.5)) / 16.0, 0.0, 1.0));
       k *= mix(0.12, 1.0, seen);
     }
@@ -80,7 +80,7 @@ void main() {
   if (a.a < 0.999 && s.a < 0.999) {
     // Backdrop: only painted walls and props take shadows, open sky never does.
     float dark = 1.0 - (1.0 - (1.0 - sh.r) * 0.75) * (1.0 - sh.b * 0.38) * (1.0 - sh.a * 0.6);
-    col *= mix(vec3(1), mix(vec3(1), skyHue, 0.45) * (1.0 - uSunCol.w * 0.72), dark * b.a);
+    col *= mix(vec3(1), mix(vec3(1), skyHue, 0.2) * (1.0 - uSunCol.w * 0.6), dark * b.a);
     vec3 p = texture(uLamps, vUv).rgb;
     col += p * (col * 1.9 + 0.025) * mix(0.12, 1.0, b.a);
   }

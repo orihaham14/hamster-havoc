@@ -76,7 +76,7 @@ void main() {
   vec2 w = world(vUv); float px = 1.0 / uMap.w, q = uTime.w;
   float solid = texture(uAlbedo, vUv).a, ham = texture(uObjects, vUv).a, far = 1.0 - texture(uBack, vUv).a;
   // How much air lies between the eye and this pixel.
-  float thick = mix(0.62, 1.0, far); thick = mix(thick, 0.14, solid); thick = mix(thick, 0.05, ham);
+  float thick = mix(0.15, 1.0, far); thick = mix(thick, 0.14, solid); thick = mix(thick, 0.05, ham);
 
   // Rain first, because a drop bends what is behind it.
   float drop = 0.0; vec2 bend = vec2(0);
