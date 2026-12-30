@@ -23,6 +23,12 @@ Some networks block direct connections, so two free public MQTT relays carry the
 messages whenever the direct line is silent. Anyone who knows a room code can read its
 messages there, so nothing private may be sent. `window.HH_RELAYS` replaces the relays in tests.
 
+## The bot
+
+`js/bot.js` plays team two on the same tablet through the same button presses as a person. It copies the match, tries walks, drives and
+shots there with the real rules, and picks what scored best, thinking a few milliseconds per frame. New maps and vehicles need nothing.
+A new weapon needs a line in `KIND`, or the bot never uses it.
+
 ## Where things are
 
 | Path | What it holds |
@@ -34,6 +40,7 @@ messages there, so nothing private may be sent. `window.HH_RELAYS` replaces the 
 | `js/sim/sim.js` | Turns, movement, damage, and the shared fire, foam and steering |
 | `js/sim/rules.js`, `js/sim/data.js` | Game-wide numbers, and roles |
 | `js/match.js`, `js/net.js` | Keeping two tablets in step |
+| `js/bot.js` | The computer player and its four levels. `LEVELS` at the top holds every number that makes it easier or harder |
 | `js/view.js`, `js/art.js`, `js/sound.js` | Painting of characters, props and maps, and sound |
 | `js/camera.js` | The close-up camera setting, and shakes and rattles. Kept on each tablet, never sent |
 | `js/gfx/` | The WebGL2 drawing on top of that: see below |

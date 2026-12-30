@@ -5,9 +5,9 @@ import { Sim } from './sim/sim.js';
  * match: whoever's turn it is decides the inputs and the other one replays them.
  */
 export class Match {
-  /** me: my team number online, or -1 when both teams play on this tablet. */
-  constructor({ cfg, saved, me = -1, send, epoch = 0 }) {
-    this.sim = new Sim(cfg, saved);
+  /** me: my team number online or against the bot, or -1 when both teams play on this tablet. bot: plays the other team here. */
+  constructor({ cfg, saved, me = -1, send, epoch = 0, bot = null }) {
+    this.sim = new Sim(cfg, saved); this.bot = bot; this.online = me >= 0 && !bot;
     this.me = me; this.send = send; this.epoch = epoch;
     this.queue = []; this.batch = []; this.inbox = new Map(); this.auth = this.sim.s.tick; this.sent = this.auth;
     this.acc = 0; this.hashes = new Map(); this.turn = this.sim.s.turn;
@@ -22,13 +22,13 @@ export class Match {
     if (s.phase !== 'settle') {
       if (this.mine) {
         cmds = this.queue; this.queue = [];
-        if (cmds.length && this.me >= 0) this.batch.push([s.tick, cmds]);
-      } else {
+        if (cmds.length && this.online) this.batch.push([s.tick, cmds]);
+      } else if (this.bot) cmds = this.bot.act(this.sim); else {
         if (s.tick >= this.auth) return false;
         cmds = this.inbox.get(s.tick); this.inbox.delete(s.tick);
       }
     }
-    const was = s.phase; const author = this.me >= 0 && s.team === this.me;
+    const was = s.phase; const author = this.online && s.team === this.me;
     this.sim.step(cmds);
     if (author && was !== 'settle' && (s.phase === 'settle' || s.tick - this.sent >= 9)) this.flush();
     if (s.turn !== this.turn) { this.turn = s.turn; this.queue = []; this.newTurn(); }
@@ -39,7 +39,7 @@ export class Match {
   newTurn() {
     this.sent = this.s.tick;
     this.onTurn?.();
-    if (this.me < 0) return;
+    if (!this.online) return;
     const h = this.sim.hash();
     this.check(this.turn, h, 'a');
     this.send({ t: 'h', e: this.epoch, n: this.turn, h });
@@ -61,7 +61,7 @@ export class Match {
     this.acc = Math.min(this.acc + dt * 60, 8);
     let n = Math.floor(this.acc); this.acc -= n;
     const behind = this.auth - this.s.tick;
-    if (!this.mine && this.s.phase !== 'settle' && behind > 26) n += behind > 150 ? 8 : 1;
+    if (this.online && !this.mine && this.s.phase !== 'settle' && behind > 26) n += behind > 150 ? 8 : 1;
     let stuck = false;
     while (n-- > 0) if (!this.tick()) { stuck = true; break; }
     return stuck && this.s.phase !== 'over';
