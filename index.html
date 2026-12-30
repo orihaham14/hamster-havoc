@@ -26,6 +26,7 @@
     <button id="b-rejoin" class="big gold" hidden>Rejoin room</button>
     <button id="b-create" class="big red">Create online game</button>
     <form id="join"><input id="code" maxlength="4" placeholder="Room code" aria-label="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="big blue">Join</button></form>
+    <button id="b-bot" class="big gold">Play against the bot</button>
     <button id="b-local" class="big cream">Play on one tablet</button>
     <button id="b-how" class="link">How to play</button>
   </nav>
@@ -33,6 +34,7 @@
 
 <main id="setup" class="screen panel" hidden>
   <header><button id="b-back" class="small">Back</button><h2 id="setup-title">New match</h2><p id="net" role="status"></p><button id="b-start" class="big red">Start</button></header>
+  <section id="levels" hidden><h3>Difficulty</h3><div id="level" role="group" aria-label="Difficulty"></div><p id="level-text"></p></section>
   <section class="opts">
     <div class="opt"><span>Hamsters per team</span><div class="step"><button data-size="-1" aria-label="Fewer hamsters">−</button><b id="size">4</b><button data-size="1" aria-label="More hamsters">+</button></div></div>
     <div class="opt"><span>Seconds per turn</span><div class="step"><button data-time="-1" aria-label="Less time">−</button><b id="time">45</b><button data-time="1" aria-label="More time">+</button></div></div>

@@ -2,6 +2,7 @@ import { View, GRAPHICS, graphics, warm } from './view.js';
 import { shakes, SHAKES } from './camera.js';
 import { Match } from './match.js';
 import { Link } from './net.js';
+import { Bot, LEVELS, LEVEL_IDS } from './bot.js';
 import { Sim } from './sim/sim.js';
 import { MAPS, MAP_IDS, makeMap } from './sim/maps.js';
 import { Terrain } from './sim/terrain.js';
@@ -28,8 +29,9 @@ const stage = $('stage');
 
 const names = ['Red Cheeks', 'Blue Whiskers'];
 const savedTeams = store.get('teams');
-const cfg = { map: 'bigkitchen', size: 4, time: 45, seed: 1, close: true, ...cleanOptions(store.get('cfg') || {}) };
+const cfg = { map: 'bigkitchen', size: 4, time: 45, seed: 1, close: true, level: 'normal', ...cleanOptions(store.get('cfg') || {}) };
 const teams = [0, 1].map((t) => cleanTeam(savedTeams?.[t], t));
+let versus = false; // choosing a match against the bot
 let match = null; let view = null; let link = null; let online = null; // online: {host, me, ready, theirs, started}
 const ui = { mine: false, power: 0, angle: 0, fuse: 3, charge: 0, steer: -9, aim: 300, key: '' };
 
@@ -44,9 +46,10 @@ function cleanOptions(v) {
   if (Number.isInteger(v?.size) && v.size >= 1 && v.size <= 8) o.size = v.size;
   if (TIMES.includes(v?.time)) o.time = v.time;
   if (Number.isInteger(v?.seed)) o.seed = v.seed;
+  if (LEVEL_IDS.includes(v?.level)) o.level = v.level;
   return o;
 }
-const cleanCfg = (v) => { const c = { map: 'meadow', size: 4, time: 45, seed: 1, close: true, ...cleanOptions(v), teams: [0, 1].map((t) => cleanTeam(v?.teams?.[t], t)) }; if (c.map === ANY) c.map = 'meadow'; return c; };
+const cleanCfg = (v) => { const c = { map: 'meadow', size: 4, time: 45, seed: 1, close: true, ...cleanOptions(v), teams: [0, 1].map((t) => cleanTeam(v?.teams?.[t], t)), ...(v?.bot === true && { bot: true }) }; if (c.map === ANY) c.map = 'meadow'; return c; };
 /** The settings both tablets share. */
 const options = () => ({ map: cfg.map, size: cfg.size, time: cfg.time, close: cfg.close });
 /** Never the same map twice in a row. */
@@ -117,7 +120,9 @@ function editable(t) { return !online || t === online.me; }
 function openSetup() {
   show('setup'); setTimeout(warm, 400);
   const host = !online || online.host;
-  $('setup-title').textContent = online ? 'Online game' : 'One tablet';
+  $('setup-title').textContent = online ? 'Online game' : versus ? 'Against the bot' : 'One tablet';
+  $('levels').hidden = !versus;
+  $('level').replaceChildren(...LEVEL_IDS.map((id) => { const b = el('button', { className: 'small', textContent: LEVELS[id].name }); b.dataset.level = id; b.onclick = () => { cfg.level = id; SFX.tap(); changed(); }; return b; }));
   $('maps').replaceChildren(...MAP_IDS.map((id) => {
     const b = el('button', { className: 'map', disabled: !host }, thumbs.has(id) ? el('img', { src: thumbs.get(id), alt: '' }) : el('i'), el('span', { textContent: MAPS[id].name }), MAPS[id].big ? el('em', { textContent: 'Big map' }) : '');
     b.dataset.map = id; b.onclick = () => { cfg.map = id; SFX.tap(); changed(); };
@@ -130,13 +135,15 @@ function openSetup() {
   document.querySelector(`[data-map="${cfg.map}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
 function changed() {
-  store.set('cfg', options()); store.set('teams', teams);
+  store.set('cfg', { ...options(), level: cfg.level }); store.set('teams', teams);
   if (online) { online.ready = false; if (online.host) sendCfg(); sendMe(); }
   refresh();
 }
 function refresh() {
   if ($('setup').hidden) return;
   const host = !online || online.host;
+  for (const b of document.querySelectorAll('[data-level]')) b.setAttribute('aria-pressed', b.dataset.level === cfg.level);
+  $('level-text').textContent = LEVELS[cfg.level].text;
   $('b-close').textContent = cfg.close ? 'On' : 'Off'; $('b-close').setAttribute('aria-pressed', cfg.close); $('b-close').disabled = !host;
   $('size').textContent = cfg.size; $('time').textContent = cfg.time;
   for (const b of document.querySelectorAll('.step button')) b.disabled = !host;
@@ -150,16 +157,17 @@ function refresh() {
   s.textContent = online.host ? 'Start' : online.ready ? 'Ready!' : "I'm ready";
   s.disabled = !online.here || (online.host && !online.theirs?.ready);
 }
+const botName = () => `${LEVELS[cfg.level].name} bot`;
 function squad(t) {
-  const can = editable(t); const box = el('div', { className: `squad t${t}` });
-  const name = el('input', { value: teams[t].name, maxLength: 16, disabled: !can, ariaLabel: 'Team name' });
+  const can = editable(t); const robot = versus && t === 1; const box = el('div', { className: `squad t${t}` });
+  const name = el('input', { value: robot ? botName() : teams[t].name, maxLength: 16, disabled: !can || robot, ariaLabel: 'Team name' });
   name.id = `team-${t}`; name.oninput = () => { teams[t].name = name.value || names[t]; store.set('teams', teams); }; name.onblur = () => setTimeout(changed, 0); name.onkeydown = (e) => { if (e.key === 'Enter') name.blur(); };
   const slots = el('div', { className: 'slots' });
   for (let i = 0; i < cfg.size; i++) {
     const r = teams[t].roles[i];
     const b = el('button', { className: 'slot', disabled: !can }, el('img', { src: face(r, t), alt: '' }), ROLES[r].name); b.onclick = () => pickRole(t, i); slots.append(b);
   }
-  box.append(name, slots, el('p', { textContent: can ? 'Tap a hamster to change its role.' : 'The other player chooses this team.' }));
+  box.append(name, slots, el('p', { textContent: robot ? 'The bot plays this team. You may change its roles.' : can ? 'Tap a hamster to change its role.' : 'The other player chooses this team.' }));
   return box;
 }
 function pickRole(t, i) {
@@ -179,6 +187,7 @@ function modal(title, body, buttons) {
 function closeModal() { $('modal').hidden = true; }
 function howTo() {
   const ul = el('ul'); for (const t of [
+    'Play a friend online or on one tablet, or practise against the bot on four levels.',
     'Knock out every hamster on the other team. Falling in the water counts.',
     'On your turn, first tap which hamster to use. The same one cannot go twice in a row.',
     'Walk with the arrows. Jump while walking to go far, or while standing to go high.',
@@ -206,7 +215,7 @@ function howTo() {
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 function goOnline(host, code) {
-  leave();
+  leave(); versus = false;
   online = { host, me: host ? 0 : 1, code, here: false, ready: false, theirs: null, epoch: 0, parts: null };
   link = new Link({ code, host, onMessage: hear, onPeer: met, onStatus: (up) => { if (online) { online.here = up; if (!up) online.ready = false; if (match) notice(); refresh(); } },
     onOld: (mine) => { if (online && !online.here) { online.fail = mine ? 'This tablet has an older copy of the game. Refresh the page.' : 'The other tablet has an older copy of the game. Refresh the page there.'; refresh(); } } });
@@ -258,11 +267,12 @@ function leave() { if (link) { const l = link; if (online?.here) l.send({ t: 'by
 
 function begin({ cfg: c, saved, me = -1, epoch = 0 }) {
   closeModal();
-  match = new Match({ cfg: c, saved, me, epoch, send: (o) => link?.send(o) });
-  match.onTurn = () => { if (me < 0) store.set('save', match.s.phase === 'over' ? null : { cfg: c, s: match.sim.save() }); else store.set('room', { code: online.code, at: Date.now() }); };
+  const bot = c.bot && !online ? new Bot(c.level) : null; if (bot) me = 0;
+  match = new Match({ cfg: c, saved, me, epoch, bot, send: (o) => link?.send(o) });
+  match.onTurn = () => { if (!online) store.set('save', match.s.phase === 'over' ? null : { cfg: c, s: match.sim.save() }); else store.set('room', { code: online.code, at: Date.now() }); };
   match.onDesync = () => { if (online.me === 0) sendMatch(); else link.send({ t: 'resync' }); };
-  if (me >= 0) store.set('room', { code: online.code, at: Date.now() });
-  show('hud'); view = new View(stage, match.sim); ui.key = ''; const mini = $('mini'); mini.hidden = !view.map.big; mini.width = 480; mini.height = Math.round((480 * match.sim.T.h) / match.sim.T.w); ui.over = false; roster(); newTurn(); notice(); if (me < 0) match.onTurn();
+  if (online) store.set('room', { code: online.code, at: Date.now() });
+  show('hud'); view = new View(stage, match.sim); ui.key = ''; const mini = $('mini'); mini.hidden = !view.map.big; mini.width = 480; mini.height = Math.round((480 * match.sim.T.h) / match.sim.T.w); ui.over = false; roster(); newTurn(); notice(); if (!online) match.onTurn();
 }
 function newTurn() {
   const s = match.s; ui.charge = 0; ui.power = 0; ui.aim = s.aim; arsenal(false);
@@ -337,7 +347,7 @@ function finish() {
   const alive = s.hams.filter((h) => !h.dead);
   body.append(el('p', { textContent: t === 2 ? 'Nobody is left standing.' : `${alive.map((h) => h.name).join(', ')} made it through ${s.round} rounds.` }));
   const again = () => { if (online) { link.send({ t: 'lobby' }); toLobby(); } else { match = view = null; closeModal(); openSetup(); } };
-  setTimeout(() => modal(t === 2 ? "It's a draw!" : `${match?.sim.cfg.teams[t].name || 'You'} win!`, body, [['Play again', again, 'red'], ['Main menu', quit]]), 1500);
+  setTimeout(() => modal(t === 2 ? "It's a draw!" : match?.bot ? (t === 0 ? 'You win!' : `The ${match.sim.cfg.teams[1].name} wins!`) : `${match?.sim.cfg.teams[t].name || 'You'} win!`, body, [['Play again', again, 'red'], ['Main menu', quit]]), 1500);
 }
 function quit() { closeModal(); leave(); match = view = null; show('home'); }
 function menu() {
@@ -419,16 +429,18 @@ addEventListener('blur', () => { for (const k in held) held[k] = 0; move(); letG
 addEventListener('pointerdown', wake, { capture: true }); addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('resize', () => view?.resize());
 
-$('b-local').onclick = () => { leave(); openSetup(); };
+$('b-local').onclick = () => { leave(); versus = false; openSetup(); };
+$('b-bot').onclick = () => { leave(); versus = true; openSetup(); };
 $('b-create').onclick = () => goOnline(true, Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => LETTERS[b % LETTERS.length]).join(''));
 $('join').onsubmit = (e) => { e.preventDefault(); const c = $('code').value.toUpperCase().replace(/[^A-Z]/g, ''); $('code').blur(); if (c.length === 4) goOnline(false, c); else { $('code').value = ''; $('code').placeholder = '4 English letters'; } };
 $('b-rejoin').onclick = () => goOnline(false, store.get('room').code);
-$('b-resume').onclick = () => { const v = store.get('save'); try { begin({ cfg: cleanCfg(v.cfg), saved: v.s }); } catch { store.set('save', null); match = view = null; show('home'); } };
+$('b-resume').onclick = () => { const v = store.get('save'); try { const c = cleanCfg(v.cfg); versus = !!c.bot; if (c.level) cfg.level = c.level; begin({ cfg: c, saved: v.s }); } catch { store.set('save', null); match = view = null; show('home'); } };
 $('b-close').onclick = () => { cfg.close = !cfg.close; SFX.tap(); changed(); };
 $('b-how').onclick = howTo; $('b-menu').onclick = menu; $('b-back').onclick = quit;
 $('b-start').onclick = () => {
   if (online && !online.host) { online.ready = !online.ready; sendMe(); refresh(); return; }
-  const c = { ...options(), map: cfg.map === ANY ? anyMap() : cfg.map, seed: Math.floor(Math.random() * 2 ** 30), teams: teams.map((t) => ({ name: t.name, roles: t.roles.slice() })) };
+  const c = { ...options(), map: cfg.map === ANY ? anyMap() : cfg.map, seed: Math.floor(Math.random() * 2 ** 30), teams: teams.map((t) => ({ name: t.name, roles: t.roles.slice() })), ...(versus && { bot: true, level: cfg.level }) };
+  if (versus) c.teams[1].name = botName();
   store.set('last', c.map);
   if (online) link.send({ t: 'start', cfg: c }); begin({ cfg: c, me: online ? 0 : -1 });
 };
