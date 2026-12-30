@@ -98,6 +98,8 @@ when too little of it is left, when what carries it falls, or when a wall has no
 27 at most per hamster and turn) and turn into heaps of rubble. `sim.s.blds` says which panels stand and `sim.s.falls` holds the
 pieces in the air. `js/rooms.js` paints the rooms and the falling pieces.
 
+`trenches.js` is built at full width by itself: it exports its own `specs` and `plans` for the buildings, and raises them in `make`.
+
 ## Making a weapon
 
 The fields are listed in `js/sim/weapons/index.js`; `lib.js`, `plane.js`, `foam.js` and `chili.js` are good examples.

@@ -11,6 +11,8 @@ export const GRADES = {
   bigkitchen: G({ temp: 0.05, dark: [0.012, -0.004, -0.008], light: [0.025, 0.008, -0.03], vib: 0.14, con: 0.16 }),
   // storybook dusk: plum shadows, lamp-orange lights
   fort: G({ temp: 0.02, tint: 0.04, gamma: 1.03, dark: [0.035, -0.012, 0.045], light: [0.06, 0.012, -0.05], sat: 1.05, vib: 0.15, con: 0.14, vig: 0.3, bloom: 1.25 }),
+  // old photograph: brown lights, green-grey shadows
+  trenches: G({ temp: 0.04, tint: -0.02, dark: [-0.004, 0.006, 0.004], light: [0.035, 0.016, -0.04], sat: 0.94, vib: 0.1, con: 0.18, vig: 0.24, bloom: 1.05 }),
   // golden morning garden
   meadow: G({ temp: 0.07, dark: [-0.012, 0.006, 0.022], light: [0.045, 0.018, -0.05], vib: 0.2, con: 0.18, vig: 0.17, bloom: 0.9 }),
   // crisp cold shadows under a sunset
