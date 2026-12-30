@@ -192,7 +192,7 @@ export default {
       });
       for (const [x, doors] of [[l, tr.left], [r, tr.right]]) for (const y of doors) T.rect(x, y - 62, 40, 62, 0);
     }
-    for (const [x, y] of [[510, 1560], [3950, 1560], [4370, 1560]]) T.rect(x - 45, y - 62, 130, 62, 0);
+    for (const [x, y] of [[90, 1560], [510, 1560], [3950, 1560], [4370, 1560]]) T.rect(x - 45, y - 62, 130, 62, 0);
 
     // Vines and root bridges. They meet each cap at its rim, so nothing blocks the way across.
     climb(T, 950, 1560, 822, 1406);

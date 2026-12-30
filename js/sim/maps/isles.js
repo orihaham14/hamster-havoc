@@ -95,7 +95,7 @@ const soapbubble = {
 const shipcannon = {
   label: 'Fire me!',
   use(sim, g, h) {
-    h.vx = g.dir * 13; h.vy = -13.5; h.ground = false; h.tumble = false; h.soft = true; h.face = g.dir;
+    h.vx = g.dir * 19; h.vy = -13.5; h.ground = false; h.tumble = false; h.soft = true; h.face = g.dir;
     sim.emit('fx', { x: g.x + g.dir * 24, y: g.y - 12, n: 22, col: ['#ffffff', '#ffd23f', '#9a8f96'], shake: 6, say: 'BOOM!', sfx: 'boom' });
     return true;
   },

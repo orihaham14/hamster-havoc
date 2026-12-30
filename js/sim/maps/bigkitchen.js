@@ -62,7 +62,7 @@ export default {
     stairs(T, 480, 1480, 250, 1186, GREEN); T.rect(258, 1180, 90, 14, 0);
     stairs(T, 235, 1180, 450, 886, RED); T.rect(352, 880, 90, 14, 0);
     stairs(T, 440, 880, 260, 606, GREEN); T.rect(268, 600, 90, 14, 0);
-    clutter(T, o, 360, 590, 1180, 0.5); clutter(T, o, 460, 600, 880, 0.5); clutter(T, o, 370, 590, 600, 0.8);
+    clutter(T, o, 360, 590, 1180, 0.5); clutter(T, o, 520, 594, 880, 0.5); clutter(T, o, 370, 590, 600, 0.8);
 
     // Counters, with a broom and a mop to climb.
     counter(T, 980, 1740, 900); counter(T, 3380, 3980, 900);

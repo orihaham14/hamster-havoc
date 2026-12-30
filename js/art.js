@@ -4,6 +4,7 @@ import { INK, ell, poly, box, line } from './draw.js';
 import { WEAPONS } from './sim/weapons/index.js';
 import { MAPS } from './sim/maps/index.js';
 import { FOAM_GAP, FOAM, WOOD, ICE, BOUNCE, HONEY } from './sim/terrain.js';
+import { isBuilt } from './sim/buildings.js';
 
 export { ell, poly, box };
 export const TEAM = [
@@ -92,7 +93,14 @@ for (const [id, m] of Object.entries(MAPS)) if (m.colors) { THEMES[id] = m.color
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
 /** Look of the shared materials: [body, top edge, pattern]. A pattern is a tile size, or (x, y) => brightness. */
-const BASE_MATS = { [WOOD]: ['#d49a56', '#eebf82'], [FOAM]: ['#fff3cf', '#ffffff'], [ICE]: ['#a9dcf5', '#f2fcff', (x, y) => ((x + y) % 46 < 5 ? 1.12 : 1)], [BOUNCE]: ['#ff6fae', '#ffd0e4', (x) => (x % 22 < 11 ? 1 : 0.88)], [HONEY]: ['#f2a81d', '#ffe07a', (x, y) => ((x * 3 + y * 5) % 37 < 4 ? 1.12 : 1)] };
+const BASE_MATS = { [WOOD]: ['#d49a56', '#eebf82'], [FOAM]: ['#fff3cf', '#ffffff'], [ICE]: ['#a9dcf5', '#f2fcff', (x, y) => ((x + y) % 46 < 5 ? 1.12 : 1)], [BOUNCE]: ['#ff6fae', '#ffd0e4', (x) => (x % 22 < 11 ? 1 : 0.88)], [HONEY]: ['#f2a81d', '#ffe07a', (x, y) => ((x * 3 + y * 5) % 37 < 4 ? 1.12 : 1)],
+  // Buildings: brick, concrete, roof tiles, rubble, floor beams.
+  23: ['#a4614a', '#c98d74', (x, y) => { const j = Math.floor(y / 6); const i = Math.floor((x + (j % 2) * 7) / 14); return y % 6 < 1 || (x + (j % 2) * 7) % 14 < 1 ? 1.3 : 0.84 + ((i * 37 + j * 61) % 13) / 40; }],
+  24: ['#9a958a', '#c4c0b4', (x, y) => ((x * 7 + y * 13) % 83 < 4 ? 0.8 : y % 32 < 1 ? 0.84 : 1)],
+  25: ['#94483a', '#c0705c', (x, y) => (y % 7 < 1 || (x + (Math.floor(y / 7) % 2) * 5) % 10 < 1 ? 0.66 : 1)],
+  26: ['#8a7464', '#b09c88', (x, y) => { const i = Math.floor((x + (y >> 2)) / 7); const j = Math.floor((y + (x >> 3)) / 5); return 0.6 + ((Math.imul(i * 73 + j * 151, 40503) >>> 8) % 60) / 78; }],
+  27: ['#7d5a3c', '#a98058', (x, y) => (y % 6 < 1 ? 0.72 : (x + Math.floor(y / 6) * 31) % 66 < 1 ? 0.6 : 1)],
+};
 /** Paints a terrain mask. `k` shrinks it, for map thumbnails and the mini-map. */
 export function paintTerrain(T, theme, k = 1) {
   const W = Math.floor(T.w / k); const H = Math.floor(T.h / k);
@@ -163,7 +171,19 @@ export class Land {
       }
     });
   }
-  op(o, T) { if (o[0] === 'm') { this.coat(T, o[1], o[2], o[3], o[4]); return; } if (o[0] === 'c') this.carve(o[1], o[2], o[3]); else if (o[0] === 'f') this.foam(o[1], o[2], o[3], o[4]); else this.plank(o[1], o[2], o[3]); }
+  /** Paints a part again from the current cells; `built` limits it to the walls of buildings. */
+  refresh(T, x, y, w, h, built) {
+    const x0 = Math.max(0, Math.floor(x)); const y0 = Math.max(0, Math.floor(y)); const x1 = Math.min(T.w, Math.ceil(x + w)); const y1 = Math.min(T.h, Math.ceil(y + h)); if (x1 <= x0 || y1 <= y0) return;
+    const paint = painter(T, this.theme, 1); const top = Math.max(0, y0 - 40); const img = new ImageData(x1 - x0, y1 - top); for (let j = top; j < y1; j++) paint(img, 0, j - top, x0, j, x1 - x0);
+    if (built) for (let j = top; j < y1; j++) for (let i = x0; i < x1; i++) if (!isBuilt(T.mask[j * T.w + i])) img.data[((j - top) * (x1 - x0) + i - x0) * 4 + 3] = 0;
+    const cv = document.createElement('canvas'); cv.width = x1 - x0; cv.height = y1 - top; cv.getContext('2d').putImageData(img, 0, 0);
+    this.at((x0 + x1) / 2, (y0 + y1) / 2, Math.max(x1 - x0, y1 - y0) / 2, (c) => { if (!built) c.clearRect(x0, y0, x1 - x0, y1 - y0); c.drawImage(cv, 0, y0 - top, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0); });
+  }
+  op(o, T) {
+    if (o[0] === 'w') { this.refresh(T, o[1] - 2, o[2] - 2, o[3] + 4, o[4] + 4); return; }
+    if (o[0] === 'r') { this.refresh(T, o[1] - o[3] / 2 - 2, o[2] - 90, o[3] + 4, 360); return; }
+    if (o[0] === 'c' && o[3] >= 30) { this.carve(o[1], o[2], o[3]); this.refresh(T, o[1] - o[3], o[2] - o[3], o[3] * 2, o[3] * 2, true); return; }
+    if (o[0] === 'm') { this.coat(T, o[1], o[2], o[3], o[4]); return; } if (o[0] === 'c') this.carve(o[1], o[2], o[3]); else if (o[0] === 'f') this.foam(o[1], o[2], o[3], o[4]); else this.plank(o[1], o[2], o[3]); }
   /** Draws what the camera sees. Tiles overlap by a hair, so no seams show when zoomed. */
   draw(c, x0, y0, x1, y1) {
     for (const t of this.tiles) if (t.x < x1 && t.y < y1 && t.x + t.cv.width > x0 && t.y + t.cv.height > y0) c.drawImage(t.cv, t.x, t.y, t.cv.width + 0.6, t.cv.height + 0.6);

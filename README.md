@@ -29,6 +29,7 @@ messages there, so nothing private may be sent. `window.HH_RELAYS` replaces the 
 | --- | --- |
 | `js/sim/weapons/` | One file per weapon: rules, picture and text. `index.js` lists them and explains the fields |
 | `js/sim/maps/` | One file per map |
+| `js/sim/vehicles/` | Tank, car, gunboat and helicopter: driving, damage, parking and looks. `index.js` explains the fields |
 | `js/sim/gear/` | Working parts of maps: burners, toasters, pipes |
 | `js/sim/sim.js` | Turns, movement, damage, and the shared fire, foam and steering |
 | `js/sim/rules.js`, `js/sim/data.js` | Game-wide numbers, and roles |
@@ -72,6 +73,7 @@ Copy the approach of `js/sim/maps/bigkitchen.js`. A map file exports:
 | `gravity` | Optional, default 0.16 |
 | `make(T, o)` | Builds the ground with `T.rect(x, y, w, h, v)`, `T.circle(x, y, r, v)` and `lib.js`. `v = 0` is air. `o` is the seed for `rnd(o)` |
 | `gear`, `parts` | Working parts, and the map's own kinds of them. Interface in `js/sim/gear/index.js` |
+| `vehicles` | Optional. How many of each, as `{ tank: 2, car: 2, heli: 1, boat: 1 }`, or exact places, as `[{ kind, x, y }]`. Left out, the game parks the usual ones on flat ground, and a boat on open water at least 420 px wide beside a shore |
 | `step(sim)`, `between(sim)`, `setup(sim)` | Map-wide rules each tick, after each turn, and at the start. Keep changing data in `sim.s.map` (plain JSON) |
 | `sides: [[x0, x1], [x0, x1]]` | Each team starts on its own side |
 | `throw` | Makes everything thrown or shot fly faster, 1.35 for about 80% more distance |
@@ -83,6 +85,17 @@ Hamsters have radius 11, climb steps of up to 5 px, jump about 45 px high and 90
 Falling far hurts. Ramps up to about 60 degrees work if the surface is smooth.
 
 `node tools/map.cjs <map> [seed] [out.png] [x y w h]` draws a map and marks the places nobody can walk to.
+
+## Wide maps and buildings
+
+Every map file describes its old, narrower map. `FRONTS` in `js/sim/maps/index.js` lists where each one is pulled apart
+(`cuts`), and `js/sim/maps/wide.js` fills the gap with ground, shell holes, a lake or buildings. Its header explains every field.
+Code of a map that needs the final position of something uses `sim.map.X(oldX)`. Keep maps under 8192 wide.
+
+`js/sim/buildings.js` builds houses, flats, works and bunkers out of panels: walls, floors, stairs, roofs, chimneys. A panel falls
+when too little of it is left, when what carries it falls, or when a wall has no floor left to hold it. Falling pieces hurt (9 each,
+27 at most per hamster and turn) and turn into heaps of rubble. `sim.s.blds` says which panels stand and `sim.s.falls` holds the
+pieces in the air. `js/rooms.js` paints the rooms and the falling pieces.
 
 ## Making a weapon
 

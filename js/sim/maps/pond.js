@@ -181,7 +181,7 @@ export default {
   between(sim) {
     const s = sim.s; let any = false;
     for (let i = 0; i < PLATES.length; i++) {
-      const x = PLATES[i];
+      const x = sim.map.X(PLATES[i]);
       if (s.map.ice[i] > 1) continue;
       if (!sim.alive().some((h) => h.ground && Math.abs(h.x - x) < PLATE_W / 2 + 4 && Math.abs(h.y + 11 - TOP) < 16)) continue;
       s.map.ice[i]++;
@@ -233,16 +233,18 @@ export default {
     // A warm light inside every igloo.
     for (const x of IGLOOS) { c.beginPath(); c.ellipse(x, TOP + 2, 92, 78, 0, Math.PI, 0); c.fillStyle = '#9db8dd'; c.fill(); for (const [dy, hw] of [[20, 88], [40, 78], [60, 58]]) line(c, [[x - hw, TOP - dy], [x + hw, TOP - dy]], '#86a0c8', 2); ell(c, x, TOP - 28, 44, 34, 'rgba(255,200,110,.55)', null); ell(c, x, TOP - 28, 22, 18, 'rgba(255,230,150,.8)', null); }
   },
+  wideFront: true,
   front(c, view) {
+    const { X } = view.sim.map; const L = X(4398);
     const t = view.time; const s = view.sim.s;
     // Fish caught in the old pillars.
     c.globalAlpha = 0.45;
-    for (const [x, y] of [[830, 900], [830, 1120], [1350, 1150], [3200, 1130], [3640, 1040]]) if (view.sim.T.solid(x, y)) fish(c, x, y, 0.62, '#ffd0a0', y % 3 === 0);
+    for (const [x, y] of [[830, 900], [830, 1120], [1350, 1150], [3200, 1130], [3640, 1040]]) if (view.sim.T.solid(X(x), y)) fish(c, X(x), y, 0.62, '#ffd0a0', y % 3 === 0);
     c.globalAlpha = 1;
     // The lamp sweeps the night.
     const a = Math.sin(t * 0.7) * 0.22;
-    for (const side of [Math.PI + a, a * 0.4]) poly(c, [[4398, 218], [4398 + Math.cos(side - 0.07) * 700, 218 + Math.sin(side - 0.07) * 700], [4398 + Math.cos(side + 0.07) * 700, 218 + Math.sin(side + 0.07) * 700]], 'rgba(255,240,170,.13)', null);
-    PLATES.forEach((x, i) => {
+    for (const side of [Math.PI + a, a * 0.4]) poly(c, [[L, 218], [L + Math.cos(side - 0.07) * 700, 218 + Math.sin(side - 0.07) * 700], [L + Math.cos(side + 0.07) * 700, 218 + Math.sin(side + 0.07) * 700]], 'rgba(255,240,170,.13)', null);
+    PLATES.map(X).forEach((x, i) => {
       if (s.map.ice?.[i] !== 1 || !view.sim.T.solid(x, TOP + 6)) return;
       for (const [dx, k] of [[-26, 1], [4, -1], [28, 1]]) line(c, [[x + dx, TOP], [x + dx + 8 * k, TOP + 5], [x + dx - 2 * k, TOP + 8], [x + dx + 6 * k, TOP + 12]], '#1c5a80', 2.2);
       line(c, [[x - 30, TOP + 4], [x + 30, TOP + 6]], '#1c5a80', 1.4);

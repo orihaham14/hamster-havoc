@@ -40,6 +40,10 @@ import stampede from './stampede.js';
 import homing from './homing.js';
 import trampoline from './trampoline.js';
 import bit from './bit.js';
+import cannon from './cannon.js';
+import broadside from './broadside.js';
+import minigun from './minigun.js';
+import nitro from './nitro.js';
 
 /**
  * What a weapon file may hold:
@@ -59,8 +63,9 @@ import bit from './bit.js';
  *                    Jump ends it. pop(sim, h) is the Fire button meanwhile (label: trigger). drawRide(c, h, view)
  *   prop(sim, p)     a thing left on the map with sim.addProp(id, x, y, team), each tick. turn(sim, p) runs after every
  *                    turn. Set p.trig to blow it up in that many ticks (propBlow(sim, p) replaces the blast). propSize, drawProp(c, p, view)
+ *   muzzle           how far from the hamster its shots start, 16 when left out (vehicles have long barrels)
  *   icon(c), draw(c, p, view), size, face, upright   how it looks
  *   reach, through, ring, reachRing, button          the aiming guide and the Fire button's label
  * Everything except icon and draw runs on both tablets: only use maths from core.js.
  */
-export const WEAPONS = { bazooka, grenade, bat, shovel, pea, ball, walnut, rain, trap, plank, tube, medkit, golden, plane, foam, chili, airstrike, mouse, honey, ice, glove, magnet, swap, jetpack, driller, fakecrate, bees, vacuum, catpaw, stampede, homing, trampoline, storm, heal, sentry, drill, rope, rifle, keg, shield, bit };
+export const WEAPONS = { bazooka, grenade, bat, shovel, pea, ball, walnut, rain, trap, plank, tube, medkit, golden, plane, foam, chili, airstrike, mouse, honey, ice, glove, magnet, swap, jetpack, driller, fakecrate, bees, vacuum, catpaw, stampede, homing, trampoline, storm, heal, sentry, drill, rope, rifle, keg, shield, bit, cannon, broadside, minigun, nitro };
