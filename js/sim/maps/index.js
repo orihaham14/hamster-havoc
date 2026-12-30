@@ -52,8 +52,8 @@ const FRONTS = {
   castle: { cuts: [{ at: 1010, w: 1220, art: -30, y: 1378, lake: { water: 800, v: 8 } }, { at: 3225, w: 1150, y: 1376, lots: [house([2, 3, 2]), bunker(2)] }] },
   cage: { cuts: [{ at: 1900, w: 1100, y: 1480, lots: [flats([3, 2]), works([1, 2, 2], 1)] }, { at: 2730, w: 1100, y: 1480, lots: [house([2, 2, 1]), flats([2, 3])] }] },
   isles: { cuts: [{ at: 1890, w: 850, y: 1310, lots: [house([2, 1]), flats([2, 2])] }, { at: 2085, w: 750 }, { at: 3110, w: 850, y: 1310, lots: [works([1, 2], 2), house([2, 2])] }] },
-  toadstool: { cuts: [{ at: 50, w: 1200, art: -30, y: 1559, lots: [house([2, 3, 2]), bunker(2)] }, { at: 4560, w: 1200, art: -30, y: 1560, lots: [flats([2, 4]), house([2, 2, 1])] }] },
-  donut: { cuts: [{ at: 700, w: 1150, y: 1400, art: -30, lots: [works([2, 3, 2], 1), house([2, 2])] }, { at: 4320, w: 1200, y: 1400, clear: [1250, 1399], lots: [flats([4, 3]), works([2, 1, 1], 2)] }] },
+  toadstool: { cuts: [{ at: 8, w: 1200, art: -400, y: 1559, lots: [house([2, 3, 2]), bunker(2)] }, { at: 4592, w: 1200, art: -400, y: 1560, lots: [flats([2, 4]), house([2, 2, 1])] }] },
+  donut: { cuts: [{ at: 655, w: 1150, y: 1400, art: 790, lots: [works([2, 3, 2], 1), house([2, 2])] }, { at: 4320, w: 1200, y: 1400, clear: [1250, 1399], lots: [flats([4, 3]), works([2, 1, 1], 2)] }] },
 };
 const all = { bigkitchen, fort, meadow, peaks, canyon, sky, moon, caves, pond, volcano, castle, cage, isles, toadstool, donut };
 export const MAPS = Object.fromEntries(Object.entries(all).map(([id, m]) => [id, FRONTS[id] ? widen(m, FRONTS[id]) : m]));

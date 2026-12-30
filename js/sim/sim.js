@@ -57,7 +57,9 @@ export class Sim {
       if (this.map.sides) {
         // Each team starts on its own side.
         const [x0, x1] = this.map.sides[t]; const home = spots.filter(([x]) => x >= x0 && x <= x1);
-        at.push(spread(s, home.filter(([x, y]) => at.every(([a, b]) => len(a - x, b - y) > 60)), 1)[0] || home[0]);
+        let best = home[0]; let far = -1;
+        for (let j = 0; j < 24; j++) { const p = home[rint(s, 0, home.length - 1)]; const d = Math.min(...at.map(([a, b]) => len(a - p[0], b - p[1])), 220); if (d > far) { far = d; best = p; } }
+        at.push(best);
       }
       const hp = ROLES[role].hp;
       s.hams.push({

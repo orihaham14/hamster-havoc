@@ -54,7 +54,7 @@ export function fronts(o, spots, n) {
       const p = spots[Math.floor(rnd(o) * spots.length)];
       const gap = Math.min(...taken.map(([x, y]) => len(x - p[0], y - p[1])), 1e9);
       const d = len(p[0] - cx, p[1] - cy);
-      const score = (d < 560 ? 0 : d * 4) + (gap < 330 ? 330 - gap : 0) + (gap < 130 ? (130 - gap) * 20 : 0);
+      const score = (d < 560 ? 0 : d * 4) + (gap < 330 ? 330 - gap : 0) + (gap < 130 ? (130 - gap) * 20 : 0) + (k % 2 ? Math.max(0, len(p[0] - taken[k - 1][0], p[1] - taken[k - 1][1]) - 850) * 9 : 0);
       if (score < bd) { bd = score; best = p; if (!score) break; }
     }
     taken.push(best);

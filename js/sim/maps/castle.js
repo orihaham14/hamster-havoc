@@ -222,7 +222,7 @@ export default {
     for (let a = 0; a < 7; a++) ell(c, 4275 + Math.cos(a * 0.9 + 3) * 90, 1100 + Math.sin(a * 0.9 + 3) * 40, 80, 17, '#2f8f46', null, 0, a * 0.9 + 3);
     for (const x of [4252, 4284]) ell(c, x, 1112, 17, 17, '#7a4a2a', INK, 2);
     // A giant beach ball and a sand spade left behind.
-    c.save(); c.translate(1010, 1290); for (let i = 0; i < 6; i++) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 92, i * 1.047, (i + 1) * 1.047); c.fillStyle = ['#ff5a5a', '#fff', '#3f9fe8', '#fff', '#ffc629', '#fff'][i]; c.fill(); } ell(c, 0, 0, 92, 92, null, INK, 4); ell(c, 0, 0, 16, 16, '#fff', INK, 2); ell(c, -34, -40, 20, 12, 'rgba(255,255,255,.7)', null, 0, -0.7); c.restore();
+    c.save(); c.translate(908, 1290); for (let i = 0; i < 6; i++) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 92, i * 1.047, (i + 1) * 1.047); c.fillStyle = ['#ff5a5a', '#fff', '#3f9fe8', '#fff', '#ffc629', '#fff'][i]; c.fill(); } ell(c, 0, 0, 92, 92, null, INK, 4); ell(c, 0, 0, 16, 16, '#fff', INK, 2); ell(c, -34, -40, 20, 12, 'rgba(255,255,255,.7)', null, 0, -0.7); c.restore();
     line(c, [[3330, 1390], [3280, 1180]], '#2f8fe0', 22); ell(c, 3276, 1164, 30, 22, null, '#2f8fe0', 12);
     // Starfish and shells on the sand.
     for (const [x, y, col] of [[260, 1420, '#ff7a3d'], [900, 1440, '#ff5d8a'], [2300, 1330, '#ff7a3d'], [3450, 1430, '#c85ad0'], [4350, 1440, '#ff7a3d']]) poly(c, Array.from({ length: 10 }, (_, i) => { const q = i * 0.628; const d = i % 2 ? 7 : 18; return [x + Math.cos(q) * d, y + Math.sin(q) * d]; }), col, INK, 1.4);

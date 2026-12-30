@@ -61,7 +61,7 @@ void main() {
 
 /** Full size: the far picture, then the map's own backdrop, weathered and torn. */
 const BACKDROP = `${COMMON}
-in vec2 vUv; out vec4 o; uniform sampler2D uFar, uScene, uRow; uniform sampler2DArray uAlb; uniform vec4 uRowAt, uWear; // lost colour, torn, y of the floor
+in vec2 vUv; out vec4 o; uniform sampler2D uFar, uScene, uRow; uniform sampler2DArray uAlb; uniform vec4 uRowAt, uWear, uHouse[6]; // uWear: lost colour, torn, y of the floor; uHouse: left, top, right, bottom of buildings in view, whose rooms are torn less
 void main() {
   vec3 c = texture(uFar, vUv).rgb; vec4 a = texture(uScene, vUv); vec2 w = world(vUv), k = (w - uRowAt.xy) / max(uRowAt.zw, 1.0); float back = 0.0;
   if (k.x > 0.0 && k.x < 1.0 && k.y > 0.0 && k.y < 1.0) { vec4 h = texture(uRow, vec2(k.x, 1.0 - k.y)); c = c * (1.0 - h.a) + h.rgb; back = h.a * 0.4; }
@@ -74,8 +74,9 @@ void main() {
     s = mix(s, l * vec3(1.03, 0.98, 0.9), uWear.x); s *= 1.0 + (g.r - 0.5) * 0.62 + (h.r - 0.5) * 0.42; s = mix(s, s * vec3(0.5, 0.42, 0.34), dirt * 0.62);
     s *= 0.86; if (two) { vec2 e = vec2(1.6, 1.6) * uRes.zw; vec4 q = texture(uScene, vUv + e * vec2(-1, 1) * sign(uSun.x) * -1.0); s *= 1.0 + clamp((l - luma(q.rgb)) * 0.9, -0.32, 0.4) + (g.a - h.a) * 0.2; }
     if (uWear.y > 0.0) {
-      float up = uWear.z - w.y, t = mix(0.2, 0.46, uWear.y) * smoothstep(4.0, 90.0, up) + uWear.y * 0.23 * smoothstep(60.0, 260.0, up), rim = n - t; // the higher, the more is gone
-      a.a *= smoothstep(-0.003, 0.003, rim); float burnt = 1.0 - smoothstep(0.0, 0.055, rim);
+      float up = uWear.z - w.y, t = mix(0.2, 0.46, uWear.y) * smoothstep(4.0, 90.0, up) + uWear.y * 0.23 * smoothstep(60.0, 260.0, up), rim; // the higher, the more is gone
+      for (int i = 0; i < 6; i++) if (w.x > uHouse[i].x && w.x < uHouse[i].z && w.y > uHouse[i].y && w.y < uHouse[i].w) t = min(t, uWear.y * 0.42);
+      rim = n - t; a.a *= smoothstep(-0.003, 0.003, rim); float burnt = 1.0 - smoothstep(0.0, 0.055, rim);
       s = mix(s, vec3(0.42, 0.25, 0.18) * (0.55 + g.r * 0.7), (1.0 - smoothstep(0.004, 0.017, rim)) * 0.85 * step(0.001, t)); s *= 1.0 - burnt * 0.55 * step(0.001, t);
     }
     c = mix(c, clamp(s, 0.0, 1.0), a.a);
@@ -133,10 +134,15 @@ export class Scenery {
     }
   }
   resize(R) { const { kit } = R; kit.free(this.half); const k = R.quality > 2 ? 2 : 3; this.half = kit.target(R.w / k, R.h / k, ['rgba8']); }
+  /** The buildings nearest to the camera, six at most. */
+  houses(R) {
+    const [x, , w] = R.box; const m = x + w / 2; const out = new Float32Array(24); const at = R.sim.town ? [...R.sim.town.at] : [];
+    at.sort((a, b) => Math.abs(a[0] + a[2] - 2 * m) - Math.abs(b[0] + b[2] - 2 * m)).slice(0, 6).forEach((b, i) => out.set(b, i * 4)); return out;
+  }
   render(R, dst, at) {
     const { kit, war } = R; const { gl } = kit; let p = this.far; const s = war.sun; const [ax, ay, aw, ah] = at[0];
     if (s && !this.cave) this.disc.at = [ax + s[0] * aw, ay + (1 - s[1] * 0.9) * ah, 1, ah];
     kit.begin(p, this.half); kit.bind(p, 'uSky', this.still.tex[0]); kit.bind(p, 'uFar1', this.lines[0]); kit.bind(p, 'uFar2', this.lines[1]); gl.uniform4fv(p.u.uAt, at.flat()); gl.uniform3fv(p.u.uLo, this.lo); gl.uniform4f(p.u.uCfg, war.haze, war.fire, war.plume, this.cave); kit.fill();
-    p = this.p; kit.begin(p, dst); kit.bind(p, 'uFar', this.half.tex[0]); kit.bind(p, 'uScene', R.scene); kit.bind(p, 'uRow', this.strip); gl.uniform4fv(p.u.uRowAt, this.row); kit.bind(p, 'uAlb', R.materials.surfaces.albedo); gl.uniform4f(p.u.uWear, war.fade, war.torn, war.floor, 0); kit.fill();
+    p = this.p; kit.begin(p, dst); kit.bind(p, 'uFar', this.half.tex[0]); kit.bind(p, 'uScene', R.scene); kit.bind(p, 'uRow', this.strip); gl.uniform4fv(p.u.uRowAt, this.row); kit.bind(p, 'uAlb', R.materials.surfaces.albedo); gl.uniform4f(p.u.uWear, war.fade, war.torn, war.floor, 0); gl.uniform4fv(p.u.uHouse, this.houses(R)); kit.fill();
   }
 }

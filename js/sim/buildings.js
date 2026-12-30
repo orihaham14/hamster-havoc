@@ -128,7 +128,16 @@ export class Town {
       if (f.vy > 1.4) this.strike(f);
       if (land) this.land(f);
     }
-    s.falls = s.falls.filter((f) => !f.gone);
+    s.falls = s.falls.filter((f) => !f.gone); this.free();
+  }
+  /** Nobody may stay wedged in the wreckage: a small nudge if that is enough, otherwise the rubble gives way. */
+  free() {
+    const { sim } = this; const { T } = sim;
+    for (const h of sim.alive()) {
+      if (T.fits(h.x, h.y, 10)) continue;
+      let spot = null; for (let k = 1; k < 26 && !spot; k++) for (const [a, b] of [[0, -1], [-0.7, -0.7], [0.7, -0.7], [-1, 0], [1, 0]]) if (T.fits(h.x + a * k, h.y + b * k, 11)) { spot = [h.x + a * k, h.y + b * k]; break; }
+      if (spot) [h.x, h.y] = spot; else sim.crater(h.x, h.y, 14);
+    }
   }
   /** A piece hits what is under it, each thing once. One hamster takes at most 27 from falling pieces in a turn. */
   strike(f) {
