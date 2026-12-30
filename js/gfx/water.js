@@ -10,7 +10,7 @@ uniform sampler2D uSrc, uNormal, uObjects;
 uniform vec3 uCol, uSkyLo, uSkyHi;
 uniform vec4 uLiq;  // kind, mirror, murk, ripple
 uniform vec3 uWave; // height, speed, what floats on the line
-uniform float uRain;
+uniform float uRain; uniform vec4 uDisc; uniform vec3 uDiscCol;
 
 vec3 at(vec2 w) { return texture(uSrc, screen(w)).rgb; }
 /** The picture at a mirrored spot. Above the picture's top there is only the map's sky. */
@@ -52,24 +52,26 @@ float rings(vec2 w, float d) {
 /** Smooth flat ground shows what stands on it. */
 vec3 polished(vec2 w, vec3 c) {
   float rough = texture(uNormal, vUv).b;
-  if (rough >= 0.35 || w.x < 0.0 || w.x > uMap.x || w.y > uMap.y) return c;
+  if (rough >= 0.5 || w.x < 0.0 || w.x > uMap.x || w.y > uMap.y) return c;
   vec4 g = ground(w); float deep = g.y - 1.0;
   if (deep <= 0.0 || deep > 40.0 || g.x < -1.0) return c;
   if (rough < 0.045) { // a puddle: a whole scene squeezed into a little water, broken by drops
     vec2 n = vec2(noise(vec2(w.x * 0.16, deep * 0.5 + uTime.x * 0.8)), noise(vec2(w.x * 0.11 + 9.0, deep * 0.6 - uTime.x * 0.7))) - 0.5;
-    vec2 m = vec2(w.x + n.x * (1.5 + deep * 0.25), w.y - deep - 1.0 - deep * 3.0 + n.y * 3.0);
-    vec3 r = mix(at(m), mirrored(m - vec2(0, 60.0 + deep * 9.0), 300.0), 0.3) * 0.92 + uSkyLo * 0.05;
+    float line = w.y - deep - 1.0; vec2 m = vec2(w.x + n.x * (0.6 + deep * 0.12), line - deep * 1.7 + n.y * 1.6);
+    vec3 r = mix(at(m), mirrored(vec2(m.x, line - 90.0 - deep * 7.0), 300.0), 0.12) * 1.02;
     if (uRain > 0.0) r += (uSkyLo * 0.6 + 0.12) * rings(vec2(w.x * 1.6, w.y), deep * 1.7) * 0.7;
-    r = r * mix(vec3(0.9, 0.95, 1.0), uCol * 1.5 + 0.12, smoothstep(2.0, 18.0, deep)); // muddier the deeper you look
-    return mix(c, r, 0.94) * (0.62 + 0.5 * smoothstep(3.0, 0.0, deep));
+    r *= mix(vec3(1), uCol * 0.9 + 0.4, smoothstep(6.0, 34.0, deep)); // muddier the deeper you look
+    // Water is a little darker and cooler than what it mirrors, with sky along its rim and glints on its ripples.
+    r = r * vec3(0.66, 0.72, 0.78) + mix(uSkyLo, uSkyHi, 0.5) * 0.1 + uSunCol.rgb * uSun.w * 0.1 * smoothstep(0.2, 0.34, n.x + n.y * 0.5);
+    return mix(c, r, 0.96) + uSkyLo * 0.22 * smoothstep(1.2, 0.0, abs(deep - 1.4));
   }
   float slope = abs(ground(w + vec2(5, 0)).y - ground(w - vec2(5, 0)).y);
-  float k = (1.0 - rough / 0.35) * (1.0 - deep / 40.0) * (1.0 - smoothstep(4.0, 10.0, slope)) * (1.0 - texture(uObjects, vUv).a);
+  float k = (1.0 - rough / 0.5) * (1.0 - deep / 40.0) * (1.0 - smoothstep(4.0, 10.0, slope)) * (1.0 - texture(uObjects, vUv).a);
   if (k <= 0.01) return c;
   vec2 m = vec2(w.x + (noise(w * vec2(0.09, 0.3)) - 0.5) * 3.0, w.y - 2.0 * deep - 1.0); float s = 1.0 + deep * 0.12;
   vec3 r = (at(m) * 2.0 + at(m + vec2(s, -s)) + at(m + vec2(-s, -s)) + at(m + vec2(0, s * 0.7))) * 0.2;
   float thing = max(texture(uObjects, screen(m)).a, texture(uObjects, screen(m - vec2(0, s * 2.0))).a);
-  return mix(c, r, k * (0.42 + 0.35 * thing));
+  return mix(c, r, min(1.0, k * (0.75 + 0.4 * thing)));
 }
 /** Reflections of lamps, fire and explosions: a broken column of glints under each light. */
 vec3 glints(vec2 w, float d, float top, vec2 n) {
@@ -130,16 +132,20 @@ vec3 water(vec2 w, float d, float top, vec3 c) {
     body += mix(uCol, uSunCol.rgb, 0.4) * ray * uSun.w * 0.45 * smoothstep(4.0, 40.0, d) * exp(-d / 170.0);
   }
   // The top of the water, seen at a slant: a true mirror of what is above the line, squeezed by perspective.
-  float high = d * 1.45 + d * d * 0.004;
-  float shake = min(d * 0.2, 16.0) * uLiq.w;
+  float high = d * 1.2 + d * d * 0.003;
+  float shake = min(d * 0.13, 10.0) * uLiq.w;
   vec2 m = vec2(w.x + n.x * shake * 1.5, min(top - high + n.y * shake * 1.8, top - 1.0));
   vec3 refl = mirrored(m, top - m.y);
   if (uTime.w > 2.5) refl = refl * 0.5 + (mirrored(m + vec2(0, 1.0 + d * 0.06), top - m.y) + mirrored(m - vec2(0, 1.0 + d * 0.06), top - m.y)) * 0.25;
-  refl *= mix(vec3(1), uCol * 0.8 + 0.45, 0.35 + 0.35 * far);
-  float fresnel = (0.14 + 0.78 * exp(-d / 85.0)) * clamp(1.0 - n.y * 0.5 * far, 0.6, 1.25);
+  refl *= mix(vec3(1.04), uCol * 0.7 + 0.5, 0.15 + 0.35 * far);
+  float fresnel = (0.34 + 0.62 * exp(-d / 130.0)) * clamp(1.0 - n.y * 0.5 * far, 0.6, 1.25);
   vec3 col = mix(body, refl, clamp(uLiq.y * fresnel, 0.0, 0.95));
   // Sky light catching the crests.
   col += mix(uSkyLo, uSunCol.rgb, 0.35) * smoothstep(0.22, 0.55, n.y + n.x * 0.3) * 0.14 * smoothstep(3.0, 30.0, d) * exp(-d / 160.0);
+  if (uDisc.z > 0.5) { // the sun's path: a broken column of sparks under the sun
+    float x = (vUv.x - uDisc.x) * uRes.x * uRes.w / (0.05 + d * 0.0011), glint = smoothstep(0.1, 0.42, n.y * 0.8 + n.x * 0.5 + (noise(vec2(w.x * 0.16 - t, d * 0.55 + t * 2.0)) - 0.5) * 0.7);
+    col += uDiscCol * (exp(-x * x) * glint * 1.7 + exp(-x * x * 0.16) * glint * 0.35) * smoothstep(1.0, 8.0, d);
+  }
   if (uRain > 0.0) col += (uSkyLo * 0.5 + 0.35) * rings(w, d) * smoothstep(2.0, 8.0, d) * 0.7;
   return col;
 }
@@ -231,9 +237,9 @@ void main() {
     vec3 lip = kind == 1 ? uCol * 3.0 + vec3(0.14, 0.08, 0.05) : mix(uCol, vec3(0.9, 0.97, 1.0), kind == 3 ? 0.45 : 0.72);
     lip *= 0.55 + 0.45 * clamp(luma(uSkyLo) + uSun.w * 0.3, 0.0, 1.0);
     float line = smoothstep(2.6, 0.4, abs(d - 1.0)) * (0.5 + broken * 0.5) + smoothstep(2.0, 0.0, abs(d - 7.0 - broken * 5.0)) * smoothstep(0.55, 0.8, broken) * 0.45;
-    col = mix(col, lip, clamp(line, 0.0, 1.0) * 0.9);
+    col = mix(col, lip, clamp(line, 0.0, 1.0) * (kind == 0 ? 0.42 : 0.8));
   }
-  if (d > 0.0 && kind != 2 && uTime.w > 1.5 && uLights.x > 0.0) col += glints(w, d, top, ripples(w, d)) * 0.3;
+  if (d > 0.0 && kind != 2 && uTime.w > 1.5 && uLights.x > 0.0) col += glints(w, d, top, ripples(w, d)) * 0.6;
   vec4 f = floating(w, d);
   if (f.a > 0.0) col = mix(col, f.rgb * (0.45 + 0.55 * clamp(luma(uSkyLo) + uSun.w * 0.35, 0.0, 1.0)), f.a);
   o = vec4(col, 1);
@@ -252,7 +258,7 @@ export class Water {
     kit.begin(p, dst); R.useTerrain(p);
     kit.bind(p, 'uSrc', src.tex[0]); kit.bind(p, 'uNormal', R.g.tex[1]); kit.bind(p, 'uObjects', R.objects);
     gl.uniform3fv(p.u.uCol, R.waterCol); gl.uniform3fv(p.u.uSkyLo, this.lo); gl.uniform3fv(p.u.uSkyHi, this.hi);
-    gl.uniform4f(p.u.uLiq, l.kind, l.mirror, l.murk, l.ripple); gl.uniform3f(p.u.uWave, l.wave, l.speed, l.edge); gl.uniform1f(p.u.uRain, this.rain);
+    gl.uniform4f(p.u.uLiq, l.kind, l.mirror, l.murk, l.ripple); gl.uniform3f(p.u.uWave, l.wave, l.speed, l.edge); gl.uniform1f(p.u.uRain, this.rain); const s = R.scenery.disc; gl.uniform4f(p.u.uDisc, ...s.at); gl.uniform3fv(p.u.uDiscCol, s.col);
     kit.fill();
   }
 }

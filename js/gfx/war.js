@@ -5,9 +5,9 @@
 //   mud     colour of the churned top; mudness 0..1 how much lies on floors; pool 0..1 how many puddles
 //   top     colours of what still grows (or lies) on the ground
 //   fade    how much colour the paint of the map has lost; torn how many holes the backdrop has, above y = floor; row: where the ruins stand, if not on that floor
-//   water   colour of the water (null keeps the map's); look: changes to looks.js; mute: colour taken out of the whole picture; decor: number of things standing around
+//   water   colour of the water (null keeps the map's); look: changes to looks.js; mute: colour taken out of the whole picture; decor: number of things standing around; fires: burning drums
 const STYLE = { brick: '#8a5542', plaster: '#b3a68e', stone: '#8d877c', wood: '#7a6046', bark: '#5a4c40', bag: '#a8916a', steel: '#6b5a50', town: true };
-const W = (o) => ({ cloud: 0.7, stars: 0, fire: 0.3, plume: 1, sun: null, haze: 0.5, mudness: 0.8, pool: 0.6, fade: 0.5, torn: 0.5, floor: 1200, water: null, look: {}, decor: 1, mute: 0, ...o, style: { ...STYLE, mud: o.mud, ...o.style } });
+const W = (o) => ({ cloud: 0.7, stars: 0, fire: 0.3, plume: 1, sun: null, haze: 0.5, mudness: 0.8, pool: 0.6, fade: 0.5, torn: 0.5, floor: 1200, water: null, look: {}, decor: 1, mute: 0, fires: 1, ...o, style: { ...STYLE, mud: o.mud, ...o.style } });
 export const WAR = {
   // bombed-out kitchen, open to a grey morning
   bigkitchen: W({ sky: ['#6e7b86', '#d9c4a0'], sun: [0.68, 0.62, '#ffdca4'], mud: '#5b4a38', top: ['#7a6a50', '#55452f'], fade: 0.42, pool: 0.45, floor: 1530, water: '#4d6a6c', look: { sunCol: '#ffd9a8', sky: '#a9b4c0' }, style: { plaster: '#c4b08a' } }),
@@ -22,11 +22,11 @@ export const WAR = {
   // storm over the airships
   sky: W({ sky: ['#4d6078', '#c8c4b8'], cloud: 0.92, sun: [0.3, 0.45, '#fff0c8'], mud: '#5a4a34', top: ['#6c7a3c', '#454c28'], mute: 0.05, fade: 0.5, pool: 0.8, torn: 0.3, floor: 1e5, fire: 0.2, haze: 0.66, decor: 0.6 }),
   // wrecked colony
-  moon: W({ water: '#46583a', sky: ['#070914', '#2c2838'], cloud: 0.12, stars: 1, sun: [0.8, 0.3, '#cfe4ff'], mud: '#8a7440', top: ['#c0a860', '#8a703a'], mute: 0.25, fade: 0.6, mudness: 0.5, pool: 0, torn: 0.3, floor: 1160, fire: 0.25, plume: 0.4, haze: 0.4, style: { town: false } }),
+  moon: W({ fires: 0, water: '#46583a', sky: ['#070914', '#2c2838'], cloud: 0.12, stars: 1, sun: [0.8, 0.3, '#cfe4ff'], mud: '#8a7440', top: ['#c0a860', '#8a703a'], mute: 0.25, fade: 0.6, mudness: 0.5, pool: 0, torn: 0.3, floor: 1160, fire: 0.25, plume: 0.4, haze: 0.4, style: { town: false } }),
   // flooded tunnels
   caves: W({ sky: ['#15141f', '#2a2636'], kind: 'cave', cloud: 0, mud: '#453a36', top: ['#74686a', '#4a4046'], mute: 0.35, fade: 0.75, pool: 0.9, torn: 0, fire: 0, plume: 0, decor: 0.8, style: { town: false } }),
   // winter harbour at night
-  pond: W({ sky: ['#0c1526', '#34485a'], cloud: 0.5, stars: 0.7, sun: [0.8, 0.25, '#dcecff'], mud: '#4c5a60', top: ['#a9bcc4', '#66808c'], mute: 0.12, fade: 0.55, mudness: 0.3, pool: 0, torn: 0, fire: 0.5, haze: 0.5, decor: 0.6 }),
+  pond: W({ fires: 0, sky: ['#0c1526', '#34485a'], cloud: 0.5, stars: 0.7, sun: [0.8, 0.25, '#dcecff'], mud: '#4c5a60', top: ['#a9bcc4', '#66808c'], mute: 0.12, fade: 0.55, mudness: 0.3, pool: 0, torn: 0, fire: 0.5, haze: 0.5, decor: 0.6 }),
   // ash and fire
   volcano: W({ mute: 0.1, sky: ['#241a22', '#b0502c'], cloud: 0.8, sun: [0.5, 0.72, '#ff9a50'], mud: '#4a3834', top: ['#7a5a4a', '#4c3630'], fade: 0.45, mudness: 0.7, pool: 0, torn: 0, fire: 1, haze: 0.5, plume: 1.4, style: { town: false } }),
   // the landing beach

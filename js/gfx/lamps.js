@@ -92,6 +92,7 @@ export function lamps(R, view) {
     else if (g.kind === 'fairyring') near.push(L(g.x, g.y - 4, 140, RINGS[g.pair % 3], 0.9, 0.3));
     else if (g.kind === 'bumper' && g.at !== undefined && s.tick - g.at < 14) near.push(L(g.x, g.y, 180, '#ffe14a', 1.2));
   }
+  for (const [x, y, foot] of R.scenery.fires) if (view.sim.T.solid(x, foot + 6)) near.push(L(x, y - 10, 170 + 90 * R.dusk, '#ff8a30', 0.55 + 1.05 * R.dusk, 0.9, 34));
   // The volcano's sea is lava.
   if (id === 'volcano') for (let x = Math.floor(left / 420) * 420 + 210; x < left + w + 420; x += 420) near.push(L(x, s.water - 12, 340, '#ff5a1e', 1.1, 0.35, 50));
   near.sort(byCamera);

@@ -54,11 +54,24 @@ void main() {
   oSun = vec4(sunlit(w) * beam, 0, 0, 1);
 }`;
 
+// Real beams: light from the sun in the picture, spread outwards past everything that stands in front of the sky.
+const RAYS = `${COMMON}
+in vec2 vUv; out vec4 o; uniform sampler2D uBack, uAlbedo, uObjects; uniform vec4 uDisc;
+float open(vec2 q) { vec3 c = texture(uBack, q).rgb; return (1.0 - texture(uBack, q).a) * (1.0 - texture(uAlbedo, q).a) * (1.0 - texture(uObjects, q).a) * smoothstep(0.25, 0.95, luma(c)); }
+void main() {
+  vec2 to = uDisc.xy - vUv; float wide = uRes.x * uRes.w; int n = uTime.w > 2.5 ? 28 : 18;
+  to *= min(1.0, 0.85 / max(length(to * vec2(wide, 1.0)), 1e-3)); // look no further than most of a screen
+  float s = 0.0, w = 1.0, all = 0.0, j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  for (int i = 0; i < 28; i++) { if (i >= n) break; vec2 q = vUv + to * (float(i) + j) / float(n); vec2 e = step(vec2(0), q) * step(q, vec2(1)); s += w * open(q) * mix(0.35, 1.0, e.x * e.y); all += w; w *= 0.97; }
+  float r = length((uDisc.xy - vUv) * vec2(wide, 1.0)) / uDisc.w;
+  o = vec4(pow(s / all, 1.6) * (0.25 + 0.75 * exp(-r * 1.1)));
+}`;
+
 // Full size: puts the haze behind ground and characters, then falling rain or snow.
 const COMPOSE = `${COMMON}${DENSITY}
 in vec2 vUv; out vec4 o;
-uniform sampler2D uSrc, uBack, uAlbedo, uObjects, uAir, uBeam, uTop;
-uniform vec3 uTint;
+uniform sampler2D uSrc, uBack, uAlbedo, uObjects, uAir, uBeam, uTop, uRays;
+uniform vec3 uTint, uDiscCol;
 uniform float uShaft, uRain, uSnow, uSlant, uFlash;
 uniform vec2 uRainOff[3];
 ${HASH3}
@@ -113,7 +126,8 @@ void main() {
   vec3 sun = uSunCol.rgb * uSun.w;
   c = c * through + (uTint + sun * beam * 0.06) * (1.0 - through);
   c += sun * beam * uShaft * mix(1.0, 0.25, max(solid, ham)) * mix(1.0, 0.65, far);
-  c += glow * mix(0.3, 1.0, thick);
+  c += uDiscCol * texture(uRays, vUv).r * mix(1.0, 0.3, max(solid, ham));
+  c += glow * mix(0.4, 0.85, thick);
   c += vec3(0.3, 0.38, 0.62) * uFlash * (0.04 + 0.3 * far * (1.0 - solid) * (1.0 - ham)) * (0.6 + tau);
 
   if (uRain > 0.0) {
@@ -204,7 +218,7 @@ void main() {
 const wrap = (v, n) => ((v % n) + n) % n;
 
 export class Atmosphere {
-  constructor(R) { this.R = R; this.air = R.kit.program(AIR); this.p = R.kit.program(COMPOSE); this.dust = R.kit.program(DUST_FRAG, DUST_VERT); }
+  constructor(R) { this.R = R; this.air = R.kit.program(AIR); this.p = R.kit.program(COMPOSE); this.dust = R.kit.program(DUST_FRAG, DUST_VERT); this.rays = R.kit.program(RAYS); }
   setMap(R) {
     const { kit } = R; const w = this.w = WEATHER[R.mapId] || WEATHER.meadow;
     this.tint = lin(w.tint); this.mote = lin(w.dust.col); this.ash = w.ash ? lin(w.ash) : [0, 0, 0];
@@ -216,9 +230,9 @@ export class Atmosphere {
     this.top = kit.texture({ w: n, h: 1, format: 'rg8', data: this.tops }); this.col = 0;
   }
   resize(R) {
-    const { kit } = R; kit.free(this.low); this.low = null;
+    const { kit } = R; kit.free(this.low); kit.free(this.far); this.low = this.far = null;
     if (R.quality < 2) return;
-    const k = R.quality > 2 ? 4 : 5; this.low = kit.target(R.w / k, R.h / k, ['rgba8', 'r8']);
+    const k = R.quality > 2 ? 4 : 5; this.low = kit.target(R.w / k, R.h / k, ['rgba8', 'r8']); this.far = kit.target(R.w / k, R.h / k, ['r8']);
   }
   /** Finds the first ground from the top in some columns. Says whether any of them changed. */
   scan(R, x0, x1) {
@@ -269,11 +283,13 @@ export class Atmosphere {
     if (this.low) {
       const a = this.air; kit.begin(a, this.low); R.useTerrain(a); fog(a); gl.uniform1f(a.u.uGlow, w.glow); kit.fill();
     }
-    const p = this.p; const { u } = p; kit.begin(p, dst); fog(p);
+    const sun = this.far && R.scenery.disc.at[2] > 0.5 ? R.scenery.disc : null;
+    if (sun) { const a = this.rays; kit.begin(a, this.far); kit.bind(a, 'uBack', R.back.tex[0]); kit.bind(a, 'uAlbedo', R.g.tex[0]); kit.bind(a, 'uObjects', R.objects); gl.uniform4f(a.u.uDisc, ...sun.at); kit.fill(); }
+    const p = this.p; const { u } = p; kit.begin(p, dst); fog(p); kit.bind(p, 'uRays', sun ? this.far.tex[0] : kit.black); gl.uniform3fv(u.uDiscCol, R.scenery.disc.col.map((v) => v * 0.42));
     kit.bind(p, 'uSrc', src.tex[0]); kit.bind(p, 'uBack', R.back.tex[0]); kit.bind(p, 'uAlbedo', R.g.tex[0]); kit.bind(p, 'uObjects', R.objects);
     kit.bind(p, 'uAir', this.low ? this.low.tex[0] : kit.black); kit.bind(p, 'uBeam', this.low ? this.low.tex[1] : kit.black); kit.bind(p, 'uTop', this.top || kit.black);
     gl.uniform3fv(u.uTint, this.tint);
-    gl.uniform1f(u.uShaft, w.shaft); gl.uniform1f(u.uRain, this.rain); gl.uniform1f(u.uSnow, this.snow); gl.uniform1f(u.uSlant, this.slant); gl.uniform1f(u.uFlash, this.flash);
+    gl.uniform1f(u.uShaft, w.shaft * (sun ? 0.35 : 1)); gl.uniform1f(u.uRain, this.rain); gl.uniform1f(u.uSnow, this.snow); gl.uniform1f(u.uSlant, this.slant); gl.uniform1f(u.uFlash, this.flash);
     gl.uniform2fv(u.uRainOff, this.rainOff); kit.fill();
     if (q > 1) this.motes(R, dst);
     return true;
