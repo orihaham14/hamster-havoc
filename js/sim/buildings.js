@@ -18,7 +18,7 @@ export const BAY = 166; export const STOREY = 106; const SLAB = 12; const WALL =
  */
 export function plan(spec) {
   const { x, y, f, kind = 'flats' } = spec; const P = []; const hard = kind === 'works' || kind === 'bunker';
-  const wallV = hard ? CONCRETE : BRICKS; const keep = kind === 'bunker' ? 0.2 : 0.34; const n = f.length; const top = Math.max(...f);
+  const wallV = hard ? CONCRETE : BRICKS; const keep = kind === 'bunker' ? 0.36 : 0.56; const n = f.length; const top = Math.max(...f);
   const wide = kind === 'bunker' ? 22 : WALL; const walls = {}; const slabs = {};
   const add = (p) => { P.push({ on: [], keep, ...p }); return P.length - 1; };
     for (let k = 0; k < top; k++) {
@@ -152,22 +152,26 @@ export class Town {
     }
   }
   /** A piece hits what is under it, each thing once. One hamster takes at most 27 from falling pieces in a turn. */
-  strike(f) {
-    const { sim } = this; const { s } = sim; const inside = (o, m) => o.x > f.x - m && o.x < f.x + f.w + m && o.y > f.y - 6 && o.y < f.y + f.h + 14;
+  strike(f, under, times = 1) {
+    const { sim } = this; const { s } = sim; const inside = under || ((o, m) => o.x > f.x - m && o.x < f.x + f.w + m && o.y > f.y - 6 && o.y < f.y + f.h + 14);
     for (const h of sim.alive()) {
       if (f.hit.includes(h.id) || !inside(h, 8)) continue;
       f.hit.push(h.id); if (h.crushT !== s.turn) { h.crushT = s.turn; h.crush = 0; }
       if (h.crush >= 3) continue;
-      h.crush++; sim.hurt(h, 9); sim.push(h, h.x < f.x + f.w / 2 ? -1.6 : 1.6, 1);
+      const k = Math.min(times, 3 - h.crush); h.crush += k; sim.hurt(h, 9 * k); sim.push(h, h.x < f.x + f.w / 2 ? -1.6 : 1.6, 1);
     }
     for (const p of s.props) if (inside(p, 6) && p.kind !== 'sentry' && !p.trig) p.trig = 12; else if (inside(p, 6) && p.kind === 'sentry' && !f.hit.includes(`p${p.id}`)) { f.hit.push(`p${p.id}`); p.hp -= 15; }
     if (sim.hitCar) for (const c of s.cars || []) if (inside(c, 14) && !f.hit.includes(`c${c.id}`)) { f.hit.push(`c${c.id}`); sim.hitCar(c, 12); }
   }
   land(f) {
-    const { sim } = this; const { s, T } = sim; f.gone = true;
+    f.gone = true; const { s } = this.sim;
     const wide = Math.round(Math.max(66, f.w * 1.1)); const x = Math.round(f.x + f.w / 2); const y = Math.round(f.y + f.h);
-    const size = Math.round(Math.min(2100, this.full[f.b][f.p] * 0.62)); const op = ['r', x, y, wide, size, (s.tick * 31 + f.p * 7) % 997];
-    sim.change(op); sim.emit('rubble', { x, y, w: wide }); sim.town.shake(x, y, wide / 2);
+    const size = Math.round(Math.min(2100, this.full[f.b][f.p] * 0.62)); this.heap(x, y, wide, size, (s.tick * 31 + f.p * 7) % 997);
+  }
+  /** Rubble comes to rest around x,y, and lifts whoever it would bury. */
+  heap(x, y, wide, size, seed) {
+    const { sim } = this; const { s, T } = sim;
+    sim.change(['r', x, y, wide, size, seed]); sim.emit('rubble', { x, y, w: wide }); sim.town.shake(x, y, wide / 2);
     // Whoever the heap would bury ends up on top of it.
     const lift = (o, r) => { if (T.fits(o.x, o.y, r)) return true; for (let k = 1; k < 90; k++) if (T.fits(o.x, o.y - k, r)) { o.y -= k; return true; } return false; };
     const near = (o) => Math.abs(o.x - x) < wide / 2 + 14 && len(0, o.y - y) < 120;

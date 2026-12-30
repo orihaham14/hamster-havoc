@@ -1,4 +1,5 @@
 import { dsin, dcos } from './core.js';
+import { liftCells } from './loose.js';
 import { isBuilt, clearCells, heapCells } from './buildings.js';
 
 const rings = new Map();
@@ -143,10 +144,11 @@ export class Terrain {
   }
 
   /** Replays one recorded change: ['c',x,y,r] a crater, ['p',x,y,ang] a plank, ['f',x,y,r,holes] foam, ['m',x,y,r,material] a coat,
-   *  ['w',x,y,w,h] a piece of building taken away, ['r',x,y,w,size,seed] a heap of rubble. */
+   *  ['w',x,y,w,h] a piece of building taken away, ['r',x,y,w,size,seed] a heap of rubble, ['l',runs] a loose piece taken away. */
   apply(op) {
     if (op[0] === 'c') this.crater(op[1], op[2], op[3]);
     else if (op[0] === 'w') clearCells(this, op[1], op[2], op[3], op[4]);
+    else if (op[0] === 'l') liftCells(this, op[1]);
     else if (op[0] === 'r') heapCells(this, op[1], op[2], op[3], op[4], op[5]);
     else if (op[0] === 'm') this.coat(op[1], op[2], op[3], op[4]);
     else if (op[0] === 'f') this.foam(op[1], op[2], op[3], op[4]);
@@ -164,4 +166,4 @@ export const FOAM_GAP = 15;
 export const PLANK_LEN = 96;
 export const PLANK_THICK = 12;
 /** How much of a middling crater goes through brick and concrete; the biggest go right through. */
-export const MASONRY = 0.66;
+export const MASONRY = 0.8;
