@@ -182,14 +182,11 @@ export class View {
     if (!R && engine?.restored && graphics() !== 'classic') { engine = Renderer.make(this.glcv); this.setGraphics(graphics()); return this.draw(0, ui); }
     if (R) {
       this.pace(dt); R.begin(this, dt, cx, cy);
-      // The backdrop stands at the back of the ground, so it is drawn a little smaller, and a little more of it is in view.
-      const [ex, ey, ek] = R.eye; const past = Object.create(this, { w: { value: this.w / (1 - ek) + 40 * z } });
-      const back = (clear) => { const q = on(this.back.c, this.bd, clear); q.translate(ex, ey); q.scale(1 - ek, 1 - ek); q.translate(-ex, -ey); return q; };
-      this.map.back?.(back(true), past); paintRooms(back(), past); R.scenery.paint(back(), [R.box[0] - 60, R.box[1] - 60, R.box[2] + 120, R.box[3] + 120], T);
+      const b = on(this.back.c, this.bd, true); this.map.back?.(b, this); on(b, this.bd); paintRooms(b, this); on(b, this.bd); R.scenery.paint(b, R.box, T);
       const q = on(this.front.c, this.gd, true); on(this.top, this.d, true); this.c = q;
       this.things(q, cx, cy, hw, hh); this.actors(q);
       this.c = this.top; this.guides(this.top, ui); this.notes(this.top, f);
-      R.draw(this, this.back.cv, this.front.cv, far.map(([x, y, w, h], i) => [(i ? (this.w - w) / 2 - (cx - T.w / 2) * z * [0, 0.05, 0.13][i] : x) / this.w, 1 - (y + h) / this.h, w / this.w, h / this.h]));
+      R.draw(this, this.back.cv, this.front.cv, far.map(([x, y, w, h]) => [x / this.w, 1 - (y + h) / this.h, w / this.w, h / this.h]));
       return;
     }
     const c = on(this.top, this.d, true); c.save(); c.setTransform(this.d, 0, 0, this.d, 0, 0);
@@ -255,7 +252,7 @@ export class View {
     if (h.tumble && !h.ground) c.rotate((h.x + h.y) * 0.06);
     let aim = 0; let weapon = null;
     if (act && s.phase === 'play') { weapon = s.weapon; aim = (s.aim * Math.PI) / 1800; if (aim > Math.PI) aim -= 2 * Math.PI; if (h.face < 0) { aim = Math.PI - aim; if (aim > Math.PI) aim -= 2 * Math.PI; } if (this.swingAt && this.time - this.swingAt < 0.3) { weapon = 'bat'; } }
-    drawHamster(c, { sun: this.R ? Math.sign(this.R.look.sun[0]) : -1, role: h.role, team: h.team, face: h.face, t: this.time, k: h.id, walk, items: h.items.length, hurt: seen.hurt > 0, weapon, aim, air: !h.ground, blink: (this.time + h.id * 0.7) % 3.4 < 0.13 });
+    drawHamster(c, { role: h.role, team: h.team, face: h.face, t: this.time, k: h.id, walk, items: h.items.length, hurt: seen.hurt > 0, weapon, aim, air: !h.ground, blink: (this.time + h.id * 0.7) % 3.4 < 0.13 });
     c.restore();
     if (act && s.ride) { c.save(); c.translate(h.x, h.y); c.scale(h.face, 1); WEAPONS[s.ride.w].drawRide?.(c, h, this); c.restore(); }
     if (act && s.phase === 'play' && !s.moved) this.pointer(h);
@@ -277,7 +274,7 @@ export class View {
     const o = { car: q, aim, on: !!h, col: h ? TEAM[h.team] : null, t: this.time };
     c.save(); c.translate(q.x + (seen.hurt ? rand(-2, 2) : 0), q.y + (h && moving && !K.flies ? Math.sin(this.time * 40) * 0.4 : 0) + (K.floats ? Math.sin(this.time * 1.9 + q.id) * 1.2 : 0)); c.rotate(seen.lean); c.scale(q.face, 1);
     K.under(c, o, this);
-    if (h) { const [x, y, k] = K.head; c.save(); c.translate(x, y); drawHamster(c, { sun: this.R ? Math.sign(this.R.look.sun[0]) : -1, role: h.role, team: h.team, t: this.time, k: h.id, items: h.items.length, hurt: seen.hurt > 0, blink: (this.time + h.id * 0.7) % 3.4 < 0.13, scale: k }); c.restore(); }
+    if (h) { const [x, y, k] = K.head; c.save(); c.translate(x, y); drawHamster(c, { role: h.role, team: h.team, t: this.time, k: h.id, items: h.items.length, hurt: seen.hurt > 0, blink: (this.time + h.id * 0.7) % 3.4 < 0.13, scale: k }); c.restore(); }
     K.draw(c, o, this); c.restore();
     if (h && this.R && q.kind === 'car') this.R.light(q.x + q.face * 60, q.y - 6, 130, '#ffe9b0', 0.6);
     if (q.hp < K.hp * 0.4 && Math.random() < 0.12) this.puff(1, q.x - q.face * 10, q.y - K.r, { v: [0.1, 0.5], up: 1, r: [3, 6], t: [30, 60], col: ['rgba(60,52,48,.6)'], grow: 0.12 });
