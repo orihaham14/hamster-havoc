@@ -140,12 +140,12 @@ void main() {
     if (mud > 0.0) {
       vec4 ma, mb; surface(w * vec2(1.0, 1.7) + 23.0, 0.0, 105.0, two, ma, mb); vec2 mn = mb.xy * 2.0 - 1.0;
       col = mix(col, uMud * (0.62 + (ma.r - 0.5) * 1.3 + ma.a * 0.45), mud); bump = mix(bump, mn * 1.25, mud); n = mix(n, out_ * bev * bev * 0.6 + mn, mud);
-      rough = mix(rough, clamp(0.5 - ma.a * 0.32, 0.2, 1.0), mud); metal *= 1.0 - mud; ao = mix(ao, mb.a, mud); top *= 1.0 - mud;
+      rough = mix(rough, clamp(0.44 - ma.a * 0.34 - 0.16 * uFeel.y, 0.09, 1.0), mud); metal *= 1.0 - mud; ao = mix(ao, mb.a, mud); top *= 1.0 - mud;
     }
   }
-  if (uWar.z > 0.0 && depth < 27.0 && depth > 1.0) {
-    float cell = w.x / 118.0, c = floor(cell), h = hash(vec2(c, 17.0)), wide = 0.27 + 0.22 * h, u = (fract(cell) - 0.5) / wide;
-    float edge = (1.0 - u * u) * (id == 1u ? 21.0 : 7.0) + (noise(vec2(w.x * 0.11, 2.0)) - 0.5) * 3.0;
+  if (uWar.z > 0.0 && depth < 40.0 && depth > 1.0) {
+    float cell = w.x / 118.0, c = floor(cell), h = hash(vec2(c, 17.0)), wide = 0.3 + 0.19 * h, u = (fract(cell) - 0.5) / wide;
+    float edge = (1.0 - u * u * u * u) * (id == 1u ? 19.0 + 7.0 * h : 7.0) + (noise(vec2(w.x * 0.11, 2.0)) - 0.5) * 3.0;
     if (hash(vec2(c, 29.0)) < uWar.z * 0.72 && abs(u) < 1.0 && glow.a < 0.02) {
       float hereFlat = 1.0 - smoothstep(3.0, 6.5, abs(ground(w + vec2(7, 0)).y - ground(w - vec2(7, 0)).y));
       float pool = clamp((edge - depth) / 1.6, 0.0, 1.0) * smoothstep(1.0, 2.6, depth) * hereFlat;

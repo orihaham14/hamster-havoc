@@ -116,7 +116,7 @@ export class Post {
     p = this.down;
     for (let i = 1; i < chain.length; i++) {
       kit.begin(p, chain[i]); kit.bind(p, 'uSrc', chain[i - 1].tex[0]); gl.uniform2f(p.u.uTexel, 1 / chain[i - 1].w, 1 / chain[i - 1].h);
-      gl.uniform1f(p.u.uHalo, i === 1 ? 0.07 : 0); kit.fill();
+      gl.uniform1f(p.u.uHalo, i === 1 ? 0.12 : 0); kit.fill();
     }
     p = this.up; gl.enable(gl.BLEND); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); gl.blendColor(0, 0, 0, 0.68);
     for (let i = chain.length - 2; i >= 0; i--) { kit.begin(p, chain[i]); kit.bind(p, 'uSrc', chain[i + 1].tex[0]); gl.uniform2f(p.u.uTexel, 1 / chain[i + 1].w, 1 / chain[i + 1].h); kit.fill(); }
