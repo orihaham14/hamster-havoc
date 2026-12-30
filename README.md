@@ -48,7 +48,7 @@ Raise `version` in `js/sim/rules.js` when old saves or older copies can no longe
 
 Characters, props and painted ground are ordinary canvas drawings. `js/gfx/renderer.js` puts them together on the
 graphics chip, one pass per file: `materials` (surfaces and layers), `lighting` (sun, lamps, shadows), `particles`,
-`water` (reflections), `atmosphere` (fog, dust, rain) and `post` (glow and colours). The battlefield look comes from
+`echo` (a small copy of the last picture, for bounced light and shiny things), `water` (reflections), `atmosphere` (fog, dust, rain) and `post` (glow and colours). The battlefield look comes from
 `scenery.js` (sky, ruins on the horizon, wreckage, torn backdrops), `ruins.js` (paints houses, trees, sandbags, wire, guns)
 and `war.js` (per map: sky, mud, puddles, damage). None of it is solid. Settings per map are also in `looks.js`,
 `lamps.js`, `matmap.js`, `liquids.js`, `weather.js` and `grades.js`. A new map needs a line in each, or it borrows the garden's.

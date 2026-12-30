@@ -317,6 +317,13 @@ const often = (fx, rate, f) => fx.count(rate * f);
 
 function flames(fx, R, f, s) {
   const st = fx.state; const t = fx.time; const [bx, by, bw, bh] = R.box || [0, 0, 1e9, 1e9];
+  // Burning drums in the background.
+  for (const [x, y, foot] of R.scenery?.fires || []) {
+    if (x < bx - 60 || x > bx + bw + 60 || y < by - 80 || y > by + bh + 60 || !fx.solidAt(x, foot + 6)) continue;
+    const h = 11 + Math.sin(t * 12 + x) * 1.8 + Math.sin(t * 7.7 + x * 2) * 1.4; const w = 7.5;
+    fx.sprite(E.GLOW, x, y - 6, 26, 24, 0, WARM, 0.26, 0, -0.001); fx.sprite(E.FLAME, x, y - h, w, h, Math.sin(t * 5 + x) * 0.1, F_OUT, 1, 0.9, -0.08); fx.sprite(E.FLAME + 1, x + 1, y - h * 0.6, -w * 0.6, h * 0.6, Math.sin(t * 6.5 + x) * 0.12, F_IN, 1, 0.6, -0.1);
+    if (often(fx, 0.03, f)) ember(fx, x + rand(-4, 4), y - 14, rand(40, 90)); if (often(fx, 0.05, f)) smoke(fx, x, y - 24, rand(-0.1, 0.1), rand(-0.9, -0.5), rand(80, 140), 3, rand(12, 20), DARK, 0.3);
+  }
   for (const c of st.fires) c.n = 0;
   for (const q of s.flames) {
     const c = st.fires.find((c) => c.n && Math.abs(c.x / c.n - q.x) < 70 && Math.abs(c.y / c.n - q.y) < 70) || st.fires.find((c) => !c.n);
@@ -436,6 +443,6 @@ export function continuous(fx, R, f, view) {
   // Fading lights of blasts and flashes.
   for (const l of fx.state.lights) {
     if (l.t >= l.dur) { l.power = 0; continue; }
-    const k = 1 - l.t / l.dur; R.light(l.x, l.y, l.reach * (0.75 + 0.25 * k), l.col, l.power * k * k, 40); l.t += f;
+    const k = 1 - l.t / l.dur; R.light(l.x, l.y, l.reach * 1.35 * (0.75 + 0.25 * k), l.col, l.power * 1.5 * k * k, 40); l.t += f;
   }
 }

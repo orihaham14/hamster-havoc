@@ -1,7 +1,8 @@
 // What lies behind the ground: a war-time sky, burning ruins on the horizon, wreckage in the field,
 // and the map's own painted backdrop with dirt, relief and shell holes. Settings per map are in war.js.
 import { COMMON } from './gl.js';
-import { house, tower, tree, sandbags, wire, hedgehog, gun, heap, tufts, skyline, rng } from './ruins.js';
+import { lin } from './renderer.js';
+import { brazier, house, tower, tree, sandbags, wire, hedgehog, gun, heap, tufts, skyline, rng } from './ruins.js';
 
 /** Painted once per match. Colours as seen on the screen. */
 const SKY = `${COMMON}
@@ -82,6 +83,13 @@ void main() {
   o = vec4(c, max(a.a, back));
 }`;
 
+// The same noise as in the shader, to know where the backdrop is torn.
+const fr = (v) => v - Math.floor(v); const hash = (x, y) => { let a = fr(x * 0.1031); let b = fr(y * 0.1031); let c = a; const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d; return fr((a + b) * c); };
+const noise = (x, y) => { const i = Math.floor(x); const j = Math.floor(y); let f = x - i; let g = y - j; f *= f * (3 - 2 * f); g *= g * (3 - 2 * g); return (hash(i, j) * (1 - f) + hash(i + 1, j) * f) * (1 - g) + (hash(i, j + 1) * (1 - f) + hash(i + 1, j + 1) * f) * g; };
+const ramp = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Is the backdrop whole at this spot? Keep in step with BACKDROP. */
+const whole = (war, x, y) => { const up = war.floor - y; const t = (0.2 + 0.26 * war.torn) * ramp(4, 90, up) + war.torn * 0.23 * ramp(60, 260, up); return !war.torn || noise(x * 0.0062 + 3, y * 0.0062 + 3) * 0.58 + noise(x * 0.019, y * 0.019) * 0.27 + 0.075 > t + 0.05; };
+
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 
 export class Scenery {
@@ -91,7 +99,7 @@ export class Scenery {
     this.still = kit.target(1536, 864, ['rgba8']); gl.disable(gl.BLEND); const p = this.sky; kit.begin(p, this.still); const s = war.sun;
     gl.uniform3fv(p.u.uHi, rgb(war.sky[0])); gl.uniform3fv(p.u.uLo, rgb(war.sky[1])); gl.uniform3fv(p.u.uSunC, rgb(s ? s[2] : war.sky[1])); gl.uniform4f(p.u.uSunAt, s ? s[0] : 0, s ? s[1] * 0.9 : 0, s ? 1 : 0, seed % 40); gl.uniform4f(p.u.uCfg, war.cloud, war.stars, war.fire, id === 'cave' ? 1 : 0); kit.fill();
     this.lines = (id === 'cave' ? [1, 1] : [1, 2]).map((n) => { if (id === 'cave') return kit.texture({ w: 1, h: 1, data: new Uint8Array(4) }); const cv = skyline(seed % 9999, n, war.style, id); const t = kit.texture({ w: cv.width, h: cv.height }); R.sendCanvas(t, cv, 0, 0, true); return t; });
-    this.lo = rgb(war.sky[1]); this.cave = id === 'cave' ? 1 : 0; this.place(R);
+    this.disc = { at: [0, 0, 0, 1], col: s ? lin(s[2]) : [0, 0, 0] }; this.lo = rgb(war.sky[1]); this.cave = id === 'cave' ? 1 : 0; this.place(R);
   }
   /** Chooses where wreckage stands: on level ground, big things only on thick ground under the open sky. */
   place(R) {
@@ -101,7 +109,7 @@ export class Scenery {
     const small = [...make(3, (q) => sandbags(q, 3 + (q % 3), 2 + (q % 2), look, k)), ...make(2, (q) => wire(q, 150 + (q % 3) * 40, look, k)), hedgehog(seed, look, k), gun(seed, look, k), ...make(2, (q) => heap(q, 80 + (q % 3) * 25, look, k)), ...(wild ? make(3, (q) => tufts(q, 70, grass, k)) : [])];
     this.near = []; const m = T.mask; const spots = [];
     for (let x = 40; x < T.w - 40; x += 26) { let air = 0; for (let y = 60; y < Math.min(T.h - 30, sim.s.water - 8); y++) { if (!m[y * T.w + x]) { air++; continue; } if (air > 58) { let d = 0; while (d < 70 && m[(y + d) * T.w + x]) d++; spots.push([x, y, air, d]); } air = 0; } }
-    const flat = (x, y, w, tall) => { for (let i = 0; i <= 6; i++) { const q = Math.round(x + (w * i) / 6); if (q < 1 || q >= T.w - 1) return false; let ok = false; for (let j = -tall; j <= tall; j++) if (m[(y + j) * T.w + q] && !m[(y + j - 2) * T.w + q]) ok = true; if (!ok) return false; } return true; };
+    const flat = (x, y, w, tall) => { if (![0.15, 0.5, 0.85].every((u) => whole(war, x + w * u, y - 8) && whole(war, x + w * u, y - 30))) return false; for (let i = 0; i <= 6; i++) { const q = Math.round(x + (w * i) / 6); if (q < 1 || q >= T.w - 1) return false; let ok = false; for (let j = -tall; j <= tall; j++) if (m[(y + j) * T.w + q] && !m[(y + j - 2) * T.w + q]) ok = true; if (!ok) return false; } return true; };
     const taken = []; const free = (x, w, y, gap) => !taken.some(([a, b, c]) => x < b + gap && x + w > a - gap && Math.abs(c - y) < 90);
     const put = (list, out, chance, gap, thick, air, tall) => { for (const [x, y, a, d] of spots) { if (d < thick || a < air || r() > chance) continue; const s = list[(r() * list.length) | 0]; if (!s || !free(x, s.w, y, gap) || !flat(x, y, s.w, tall)) continue; taken.push([x, x + s.w, y]); out.push({ s, x, y, flip: r() < 0.5 }); } };
     // One long strip of houses and trees stands behind the map's own backdrop, on its floor.
@@ -112,7 +120,9 @@ export class Scenery {
       c.globalCompositeOperation = 'source-atop'; c.globalAlpha = 0.1 + war.haze * 0.24; c.fillStyle = war.sky[1]; c.fillRect(0, 0, T.w, H); this.row = [0, (war.row || war.floor) + 16 - H, T.w, H];
     }
     this.strip = R.kit.texture(cv ? { w: cv.width, h: cv.height } : { w: 1, h: 1, data: new Uint8Array(4) }); if (cv) R.sendCanvas(this.strip, cv, 0, 0, true);
-    taken.length = 0; put(small, this.near, 0.13 * war.decor, 34, 10, 58, 5);
+    taken.length = 0; this.fires = []; const pot = brazier(seed, look, k);
+    if (war.fires) for (const [x, y, a, d] of spots) if (d >= 10 && a > 70 && r() < 0.2 * war.fires && flat(x, y, pot.w, 5) && this.fires.every((f) => Math.hypot(f[0] - x, f[2] - y) > 720 + 160 * R.dusk) && ![...sim.s.hams, ...sim.s.gear, ...(sim.s.crates || [])].some((h) => Math.abs(h.x - x - pot.w / 2) < 52 && Math.abs(h.y - y) < 80)) { taken.push([x, x + pot.w, y]); this.near.push({ s: pot, x, y, flip: false }); this.fires.push([x + pot.w / 2, y - pot.h + pot.sink + 7, y]); }
+    put(small, this.near, 0.13 * war.decor, 34, 10, 58, 5);
   }
   /** Paints the small wreckage in world units, in front of the map's own backdrop. */
   paint(c, box, T) {
@@ -124,7 +134,8 @@ export class Scenery {
   }
   resize(R) { const { kit } = R; kit.free(this.half); const k = R.quality > 2 ? 2 : 3; this.half = kit.target(R.w / k, R.h / k, ['rgba8']); }
   render(R, dst, at) {
-    const { kit, war } = R; const { gl } = kit; let p = this.far;
+    const { kit, war } = R; const { gl } = kit; let p = this.far; const s = war.sun; const [ax, ay, aw, ah] = at[0];
+    if (s && !this.cave) this.disc.at = [ax + s[0] * aw, ay + (1 - s[1] * 0.9) * ah, 1, ah];
     kit.begin(p, this.half); kit.bind(p, 'uSky', this.still.tex[0]); kit.bind(p, 'uFar1', this.lines[0]); kit.bind(p, 'uFar2', this.lines[1]); gl.uniform4fv(p.u.uAt, at.flat()); gl.uniform3fv(p.u.uLo, this.lo); gl.uniform4f(p.u.uCfg, war.haze, war.fire, war.plume, this.cave); kit.fill();
     p = this.p; kit.begin(p, dst); kit.bind(p, 'uFar', this.half.tex[0]); kit.bind(p, 'uScene', R.scene); kit.bind(p, 'uRow', this.strip); gl.uniform4fv(p.u.uRowAt, this.row); kit.bind(p, 'uAlb', R.materials.surfaces.albedo); gl.uniform4f(p.u.uWear, war.fade, war.torn, war.floor, 0); kit.fill();
   }
