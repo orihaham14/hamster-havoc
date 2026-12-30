@@ -42,12 +42,13 @@ void main() {
   gl_Position = vec4(screen(w) * 2.0 - 1.0, 0.0, 1.0);
 }`;
 const FRAG = `${COMMON}
-in vec2 vQ; in vec3 vCol; flat in vec4 vAt; in float vAlpha; out vec4 o; uniform sampler2D uAtlas;
+in vec2 vQ; in vec3 vCol; flat in vec4 vAt; in float vAlpha; out vec4 o; uniform sampler2D uAtlas, uObjects;
 void main() {
-  vec2 q = vQ;
-  if (vAt.z > 0.0) q.x = clamp(q.x + sin(q.y * 8.0 + uTime.x * 14.0 + vAt.z * 90.0) * vAt.z * (1.0 - q.y), 0.0, 1.0);
+  vec2 q = vQ; float wob = abs(vAt.z);
+  if (wob > 0.0) q.x = clamp(q.x + sin(q.y * 8.0 + uTime.x * 14.0 + wob * 90.0) * wob * (1.0 - q.y), 0.0, 1.0);
   float i = vAt.x; vec2 t = texture(uAtlas, (q * 0.96 + 0.02 + vec2(mod(i, 4.0), floor(i / 4.0))) * 0.25).rg;
   float a = (vAt.y > 0.0 ? smoothstep(vAt.y, vAt.y + 0.3, t.g) * min(1.0, t.g * 1.5) : t.g) * vAlpha;
+  if (vAt.z < 0.0) a *= 1.0 - texture(uObjects, gl_FragCoord.xy * uRes.zw).a; // negative wobble: burns behind the hamsters
   o = vec4(vCol * (t.r * 2.0) * a, a * vAt.w);
 }`;
 
@@ -137,7 +138,7 @@ export class Particles {
   /** Moves everything on, and adds effects that never stop (fuses, flames, trails). Runs before anything is drawn, so R.light works here. */
   update(R, dt, view) {
     this.mute = false; const f = Math.min(3, dt * 60); this.time += dt; this.nNow = 0;
-    this.move(f, view.sim);
+    this.move(f, view.sim); this.solidAt = (x, y) => view.sim.T.solid(x, y);
     FX.continuous(this, R, f, view);
   }
   move(f, sim) {
@@ -194,7 +195,7 @@ export class Particles {
       }
     }
     if (!m) return;
-    kit.begin(this.p, dst); kit.bind(this.p, 'uAtlas', this.atlas);
+    kit.begin(this.p, dst); kit.bind(this.p, 'uAtlas', this.atlas); kit.bind(this.p, 'uObjects', R.objects);
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, d, 0, m * F);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, m);

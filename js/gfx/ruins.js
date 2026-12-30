@@ -104,6 +104,13 @@ export function gun(seed, look, k = 1) {
   for (let i = 1; i < 10; i++) { const a = i * 0.628; c.lineWidth = 3; c.strokeStyle = shade(look.wood, 0.65); c.beginPath(); c.moveTo(76, 55); c.lineTo(76 + Math.cos(a) * 22, 55 + Math.sin(a) * 22); c.stroke(); } c.fillStyle = shade(look.steel, 0.9); c.beginPath(); c.arc(76, 55, 5, 0, 7); c.fill();
   weather(c, 150, 84, 0.4, 0.4); return { cv, w: 150, h: 84, sink: 5 };
 }
+/** An oil drum with a fire in it. The flames are particles. */
+export function brazier(seed, look, k = 1) {
+  const [cv, c] = sheet(26 * k, 30 * k); c.scale(k, k); const g = c.createLinearGradient(2, 0, 24, 0); g.addColorStop(0, shade(look.steel, 0.35)); g.addColorStop(0.35, shade(look.steel, 1.05)); g.addColorStop(1, shade(look.steel, 0.3));
+  c.fillStyle = g; c.fillRect(3, 5, 20, 24); for (const y of [5, 13, 21, 27]) { c.fillStyle = shade(look.steel, 0.45); c.fillRect(2, y, 22, 2); }
+  for (const [x, y] of [[7, 17], [13, 10], [18, 18], [12, 24]]) { c.fillStyle = '#ff9a3a'; c.beginPath(); c.arc(x, y, 1.7, 0, 7); c.fill(); }
+  c.fillStyle = '#1c1210'; c.beginPath(); c.ellipse(13, 5, 10, 2.6, 0, 0, 7); c.fill(); return { cv, w: 26, h: 30, sink: 2 };
+}
 export function heap(seed, w, look, k = 1) { const r = rng(seed); const h = 30; const [cv, c] = sheet(w * k, h * k); c.scale(k, k); rubble(c, r, 6, w - 6, h - 2, 24, [look.brick, look.stone, look.plaster, look.wood]); for (let i = 0; i < 3; i++) { c.strokeStyle = shade(look.wood, r(0.4, 0.8)); c.lineWidth = 3.5; const x = r(20, w - 30); c.beginPath(); c.moveTo(x, h - 3); c.lineTo(x + r(-22, 26), r(2, 12)); c.stroke(); } weather(c, w, h, 0.3, 0.3); return { cv, w, h, sink: 3 }; }
 /** Dead and trampled grass in clumps. */
 export function tufts(seed, w, cols, k = 1) { const r = rng(seed); const h = 26; const [cv, c] = sheet(w * k, h * k); c.scale(k, k); for (let i = 0; i < w * 1.1; i++) { const x = r(4, w - 4); const l = r(5, 22) * Math.sin((x / w) * 3.14); const lean = r(-9, 9); c.strokeStyle = shade(cols[(r() * cols.length) | 0], r(0.5, 1.15)); c.lineWidth = r(0.7, 1.6); c.beginPath(); c.moveTo(x, h); c.quadraticCurveTo(x + lean * 0.2, h - l * 0.7, x + lean, h - l); c.stroke(); } return { cv, w, h, sink: 2 }; }

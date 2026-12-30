@@ -11,10 +11,11 @@ import { Water } from './water.js';
 import { Atmosphere } from './atmosphere.js';
 import { Post } from './post.js';
 import { Scenery } from './scenery.js';
+import { Echo } from './echo.js';
 import { WAR } from './war.js';
 
 /** Most pixels drawn at each quality. */
-const PIXELS = [0, 0.8e6, 1.4e6, 2.4e6];
+const PIXELS = [0, 0.6e6, 1.15e6, 2.4e6];
 export const lin = (h) => [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 
 export class Renderer {
@@ -32,15 +33,19 @@ export class Renderer {
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.restored = true; });
     this.ubo = gl.createBuffer(); this.data = new Float32Array(9 * 4 + MAX_LIGHTS * 8); gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferData(gl.UNIFORM_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
     this.count = 0;
-    this.materials = new Materials(this); this.lighting = new Lighting(this); this.particles = new Particles(this); this.water = new Water(this); this.atmosphere = new Atmosphere(this); this.post = new Post(this); this.scenery = new Scenery(this);
-    this.passes = [this.materials, this.lighting, this.particles, this.water, this.atmosphere, this.post, this.scenery];
+    this.materials = new Materials(this); this.lighting = new Lighting(this); this.particles = new Particles(this); this.water = new Water(this); this.atmosphere = new Atmosphere(this); this.post = new Post(this); this.scenery = new Scenery(this); this.echo = new Echo(this);
+    this.passes = [this.materials, this.lighting, this.particles, this.water, this.atmosphere, this.post, this.scenery, this.echo];
   }
 
   /** A new match. `fresh` is the ground before anything was blown up. */
   setMap({ id, map, colors, sim, fresh, land }) {
     const { kit } = this; const T = sim.T; const war = this.war = WAR[id] || WAR.meadow; this.mapId = id; this.map = map; this.sim = sim; this.seed = sim.cfg.seed;
     // The war changes the colours of what grows, the water, the sky and the light.
-    this.colors = { ...colors, top: war.top[0], top2: war.top[1], sky: war.sky, water: war.water || colors.water }; this.look = { ...(LOOKS[id] || LOOKS.meadow), ...war.look }; this.waterCol = lin(this.colors.water); this.land = land;
+    this.colors = { ...colors, top: war.top[0], top2: war.top[1], sky: war.sky, water: war.water || colors.water }; this.look = { ...(LOOKS[id] || LOOKS.meadow), ...war.look }; this.waterCol = lin(this.colors.water);
+    const [a, b, c] = lin(war.sky[1]); this.dusk = Math.max(0, Math.min(1, 1 - (a + b + c) / 1.1)); // 0 in daylight, 1 at night
+    // The light comes from where the sun or moon stands in the picture, and low, for long shadows.
+    if (war.sun) this.look.sun = [Math.sign(war.sun[0] - 0.5 || 1) * 0.62, -0.62, 0.48];
+    this.land = land;
     for (const t of [this.paint, this.ids, this.field]) kit.free(t);
     this.cells = new Field(T, fresh);
     this.ids = kit.texture({ w: T.w, h: T.h, format: 'r8ui', data: T.mask });
@@ -111,6 +116,7 @@ export class Renderer {
     this.materials.render(this, this.g);
     this.lighting.render(this, this.a);
     this.particles.render(this, this.a); gl.disable(gl.BLEND);
+    this.echo.render(this, this.a);
     this.water.render(this, this.a, this.b); gl.disable(gl.BLEND);
     const clear = this.atmosphere.render(this, this.b, this.a); gl.disable(gl.BLEND);
     this.post.render(this, clear ? this.a : this.b); gl.disable(gl.BLEND);
