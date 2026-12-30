@@ -37,6 +37,8 @@ export const SFX = {
   boom: (e) => { const k = Math.min(1.5, (e.r || 40) / 50); hiss(1800, 60, 0.5 + 0.4 * k, 0.55 + 0.2 * k); tone(130, 32, 0.45 * k + 0.2, 'sine', 0.8); },
   throw: () => { hiss(500, 2600, 0.22, 0.25, 'bandpass'); tone(260, 520, 0.12, 'triangle', 0.15); },
   shot: () => { hiss(4000, 500, 0.09, 0.4); tone(700, 180, 0.08, 'square', 0.12); },
+  collapse: (e) => { hiss(500, 70, 1.1 + Math.min(1, e.n / 14), 0.7); tone(70, 28, 1.2, 'sine', 0.6); for (let i = 0; i < 5; i++) hiss(1500, 300, 0.12, 0.35, 'bandpass', 0.1 + i * 0.16); },
+  rubble: () => { hiss(900, 120, 0.35, 0.4); tone(90, 40, 0.2, 'sine', 0.4); },
   jump: () => tone(300, 620, 0.13, 'triangle', 0.2),
   whack: () => { hiss(900, 200, 0.12, 0.5); tone(240, 90, 0.16, 'square', 0.2); },
   swing: () => hiss(700, 2000, 0.14, 0.2, 'bandpass'),

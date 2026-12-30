@@ -43,9 +43,9 @@ export function spread(o, spots, n, gap = 420) {
   return taken;
 }
 
-/** Big maps: n pairs of enemies, gathered in up to four groups so that nobody starts alone. */
+/** Big maps: n pairs of enemies, gathered in up to six groups with elbow room, but nobody starts alone. */
 export function fronts(o, spots, n) {
-  const centres = spread(o, spots, Math.min(4, n + 1), 1100);
+  const centres = spread(o, spots, Math.min(6, n + 1), 1500);
   const taken = [];
   for (let k = 0; k < n * 2; k++) {
     const [cx, cy] = centres[(k >> 1) % centres.length];
@@ -54,7 +54,7 @@ export function fronts(o, spots, n) {
       const p = spots[Math.floor(rnd(o) * spots.length)];
       const gap = Math.min(...taken.map(([x, y]) => len(x - p[0], y - p[1])), 1e9);
       const d = len(p[0] - cx, p[1] - cy);
-      const score = (d < 420 ? 0 : d) + (gap < 130 ? (130 - gap) * 20 : 0);
+      const score = (d < 560 ? 0 : d * 4) + (gap < 330 ? 330 - gap : 0) + (gap < 130 ? (130 - gap) * 20 : 0);
       if (score < bd) { bd = score; best = p; if (!score) break; }
     }
     taken.push(best);

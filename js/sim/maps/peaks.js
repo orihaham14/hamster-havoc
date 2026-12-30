@@ -52,7 +52,7 @@ const car = {
   },
   step(sim, g) {
     if (!g.moving) return;
-    const a = CAR[1 - g.to]; const b = CAR[g.to]; const n = 560;
+    const [a, b] = [CAR[1 - g.to], CAR[g.to]].map(([x, y]) => [sim.map.X(x), y]); const n = 560;
     g.t++;
     const x = Math.round(a[0] + ((b[0] - a[0]) * g.t) / n); const y = Math.round(a[1] + ((b[1] - a[1]) * g.t) / n);
     for (const h of sim.shift(g, x - g.x, y - g.y)) sim.push(h, b[0] > a[0] ? 2 : -2, -2);
@@ -87,9 +87,9 @@ function pine(c, x, y, k) {
 }
 const grounded = new WeakMap();
 /** Where things that stand on the ground are, found once per match. */
-function plants(T) {
+function plants(T, X) {
   let p = grounded.get(T);
-  if (!p) { p = PINES.map((x) => [x, T.ray(x, at(LAND, x) - 40, 0, 1, 120) + at(LAND, x) - 40]); grounded.set(T, p); }
+  if (!p) { p = PINES.map((x) => [x, T.ray(X(x), at(LAND, x) - 40, 0, 1, 120) + at(LAND, x) - 40]); grounded.set(T, p); }
   return p;
 }
 
@@ -198,11 +198,11 @@ export default {
     if (s.map.warn !== undefined) {
       const [x0, x1, dir] = SLOPES[s.map.warn];
       delete s.map.warn;
-      for (let x = x0 + 40; x < x1; x += 90) sim.emit('fx', { x, y: at(LAND, x) - 16, n: 14, col: ['#fff', '#e8f0ff', '#c9d8fa'], v: [1, 4], r: [5, 12], shake: 3 });
-      sim.emit('fx', { x: (x0 + x1) / 2, y: at(LAND, (x0 + x1) / 2) - 60, n: 1, col: ['#fff'], say: 'AVALANCHE!', shake: 12, sfx: 'boom' });
+      for (let x = x0 + 40; x < x1; x += 90) sim.emit('fx', { x: sim.map.X(x), y: at(LAND, x) - 16, n: 14, col: ['#fff', '#e8f0ff', '#c9d8fa'], v: [1, 4], r: [5, 12], shake: 3 });
+      sim.emit('fx', { x: sim.map.X((x0 + x1) / 2), y: at(LAND, (x0 + x1) / 2) - 60, n: 1, col: ['#fff'], say: 'AVALANCHE!', shake: 12, sfx: 'boom' });
       for (const h of sim.alive()) {
         // Only those out on the open slope are swept away; caves and roofs protect.
-        if (h.x < x0 || h.x > x1 || h.y > at(LAND, h.x) + 6 || sim.T.ray(h.x, h.y - 16, 0, -1, 300) >= 0) continue;
+        if (h.x < sim.map.X(x0) || h.x > sim.map.X(x1) || h.y > at(LAND, h.x - sim.map.X(x0) + x0) + 6 || sim.T.ray(h.x, h.y - 16, 0, -1, 300) >= 0) continue;
         sim.hurt(h, 10);
         sim.push(h, dir * 4.2, -3.4);
       }
@@ -211,7 +211,7 @@ export default {
     if (s.round % 3 !== 2) return false;
     s.map.warn = Math.floor(rnd(s) * SLOPES.length);
     const [x0, x1] = SLOPES[s.map.warn];
-    sim.emit('fx', { x: (x0 + x1) / 2, y: at(LAND, (x0 + x1) / 2) - 60, n: 8, col: ['#fff'], say: 'Rumble...', shake: 5 });
+    sim.emit('fx', { x: sim.map.X((x0 + x1) / 2), y: at(LAND, (x0 + x1) / 2) - 60, n: 8, col: ['#fff'], say: 'Rumble...', shake: 5 });
     return true;
   },
   back(c, view) {
@@ -238,7 +238,7 @@ export default {
     line(c, [[1190, 438], [1290, 442], [3510, 502], [3610, 498]], '#2e2a44', 4);
     line(c, [[1200, 430], [1200, 540]], '#4a4668', 11); line(c, [[3600, 490], [3600, 600]], '#4a4668', 11);
     // Pines and slalom flags on the mountain sides.
-    for (const [x, y] of plants(view.sim.T)) if (view.sim.T.solid(x, y + 3)) pine(c, x, y + 4, 0.8 + ((x * 7) % 10) / 22);
+    for (const [x, y] of plants(view.sim.T, view.sim.map.X)) if (view.sim.T.solid(view.sim.map.X(x), y + 3)) pine(c, x, y + 4, 0.8 + ((x * 7) % 10) / 22);
     for (let i = 0; i < 12; i++) {
       const x = i < 6 ? 1360 + i * 122 : 2850 + (i - 6) * 122; const y = at(LAND, x);
       line(c, [[x, y + 6], [x, y - 44]], '#3a2e4a', 3); poly(c, [[x, y - 44], [x + 24, y - 37], [x, y - 28]], i % 2 ? '#2f86d6' : '#e8493c', INK, 1.4);

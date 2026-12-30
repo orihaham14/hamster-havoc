@@ -170,7 +170,7 @@ export default {
   },
   /** The hole on the left lookout sits at whatever height that tower got. */
   setup(sim) {
-    const g = sim.s.gear.find((q) => q.kind === 'crabhole' && q.pair === 3 && q.x < 2000);
+    const g = sim.s.gear.find((q) => q.kind === 'crabhole' && q.pair === 3 && q.y < 1000);
     g.y = picks(sim.cfg.seed | 0).leftTop - 12;
   },
   /** After every round a wave washes one low beach, the left and the right in turn. It pushes inland, so it never drowns anyone. */
@@ -180,11 +180,11 @@ export default {
     const dir = s.round % 2 ? 1 : -1;
     s.map.wave = s.tick; s.map.dir = dir;
     for (const h of sim.alive()) {
-      if (!h.ground || h.y + 11 < TIDE || (dir > 0 ? h.x > W / 2 : h.x < W / 2)) continue;
+      if (!h.ground || h.y + 11 < TIDE || (dir > 0 ? h.x > sim.T.w / 2 : h.x < sim.T.w / 2)) continue;
       sim.push(h, dir * 3.2, -3);
       sim.emit('fx', { x: h.x, y: h.y, n: 9, col: ['#fff', '#8fe0ff'], up: 1.6, g: 0.1 });
     }
-    sim.emit('fx', { x: dir > 0 ? 500 : W - 500, y: LOW - 20, n: 20, col: ['#fff', '#bdeeff'], say: 'SPLOOSH!', sfx: 'splash' });
+    sim.emit('fx', { x: dir > 0 ? 500 : sim.T.w - 500, y: LOW - 20, n: 20, col: ['#fff', '#bdeeff'], say: 'SPLOOSH!', sfx: 'splash' });
     return true;
   },
   back(c, view) {
@@ -228,8 +228,9 @@ export default {
     for (const [x, y, col] of [[260, 1420, '#ff7a3d'], [900, 1440, '#ff5d8a'], [2300, 1330, '#ff7a3d'], [3450, 1430, '#c85ad0'], [4350, 1440, '#ff7a3d']]) poly(c, Array.from({ length: 10 }, (_, i) => { const q = i * 0.628; const d = i % 2 ? 7 : 18; return [x + Math.cos(q) * d, y + Math.sin(q) * d]; }), col, INK, 1.4);
   },
   /** The wave itself, and a little swell that shows which side the next one comes from. */
+  wideFront: true,
   front(c, view) {
-    const s = view.sim.s; const t = view.time || 0;
+    const W = view.sim.T.w; const s = view.sim.s; const t = view.time || 0;
     const age = s.map.wave === undefined ? 999 : s.tick - s.map.wave;
     const crest = (x, k, dir) => {
       c.save(); c.translate(x, LOW + 6); c.scale(dir * k, k);

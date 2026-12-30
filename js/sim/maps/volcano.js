@@ -101,9 +101,9 @@ function tiki(c, x, y, col) {
   poly(c, [[x - 30, y - 108], [x - 16, y - 140], [x - 6, y - 112], [x + 4, y - 148], [x + 12, y - 112], [x + 24, y - 136], [x + 30, y - 108]], '#e8493c', INK, 2);
 }
 const grounded = new WeakMap();
-function plants(T) {
+function plants(T, X) {
   let p = grounded.get(T);
-  if (!p) { p = PLANTS.map((x) => { const top = at(LAND, x) - 50; const d = T.ray(x, top, 0, 1, 120); return [x, top + d]; }); grounded.set(T, p); }
+  if (!p) { p = PLANTS.map((x) => { const top = at(LAND, x) - 50; const d = T.ray(X(x), top, 0, 1, 120); return [x, top + d]; }); grounded.set(T, p); }
   return p;
 }
 
@@ -182,19 +182,19 @@ export default {
     const s = sim.s;
     if (s.turn % 2) return false;
     if (s.map.aim) {
-      sim.emit('fx', { x: 2300, y: 500, n: 40, col: ['#ffd23f', '#ff6a1f', '#5a3a44'], v: [2, 7], up: 5, g: 0.15, r: [5, 14], say: 'KABOOM!', shake: 16, sfx: 'boom' });
+      sim.emit('fx', { x: sim.map.X(2300), y: 500, n: 40, col: ['#ffd23f', '#ff6a1f', '#5a3a44'], v: [2, 7], up: 5, g: 0.15, r: [5, 14], say: 'KABOOM!', shake: 16, sfx: 'boom' });
       for (const [x, y] of s.map.aim) for (const dx of [-7, 0, 7]) sim.flame(x + dx, Math.max(5, y - 230), dx * 0.05, 1, 3);
       delete s.map.aim;
       return true;
     }
     if (s.round % 2 !== 1) return false;
     s.map.aim = [];
-    for (let i = 0; i < 40 && s.map.aim.length < 4; i++) {
-      const x = rint(s, 160, 4440);
+    for (let i = 0; i < 40 && s.map.aim.length < 6; i++) {
+      const x = rint(s, 160, sim.T.w - 160);
       const y = sim.T.ray(x, 0, 0, 1, s.water - 20);
       if (y > 0 && s.map.aim.every(([a]) => Math.abs(a - x) > 250)) s.map.aim.push([x, Math.round(y)]);
     }
-    sim.emit('fx', { x: 2300, y: 520, n: 14, col: ['#5a3a44', '#8a6a70'], v: [1, 3], up: 3, r: [6, 14], say: 'The mountain grumbles...', shake: 6 });
+    sim.emit('fx', { x: sim.map.X(2300), y: 520, n: 14, col: ['#5a3a44', '#8a6a70'], v: [1, 3], up: 3, r: [6, 14], say: 'The mountain grumbles...', shake: 6 });
     return true;
   },
   back(c, view) {
@@ -237,8 +237,9 @@ export default {
       // Torches.
       for (const x of [214, 500, 925]) { line(c, [[m(x), 1500], [m(x), 1446]], '#6b4020', 6); const f = 13 + Math.sin(t * 11 + x) * 4; ell(c, m(x), 1442 - f / 2, 7, f, '#ff8a2a', null); ell(c, m(x), 1444 - f / 3, 3.5, f / 2, '#ffe27a', null); }
     }
-    for (const [x, y] of plants(view.sim.T)) if (view.sim.T.solid(x, y + 3)) chili(c, x, y + 3, 1 + ((x * 3) % 7) / 14, t);
+    for (const [x, y] of plants(view.sim.T, view.sim.map.X)) if (view.sim.T.solid(view.sim.map.X(x), y + 3)) chili(c, x, y + 3, 1 + ((x * 3) % 7) / 14, t);
   },
+  wideFront: true,
   front(c, view) {
     const s = view.sim.s; const t = view.time;
     if (!s.map.aim) return;

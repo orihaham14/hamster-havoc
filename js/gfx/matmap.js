@@ -12,7 +12,7 @@ const leaf = M(LEAF, 0.7); const enamel = M(PLASTIC, 0.22); const plastic = M(PL
 const chrome = M(METAL, 0.14, 0.75); const soil = M(SOIL, 0.9);
 
 /** Numbers every map has. A map may give 20 to 22 its own look. */
-const SHARED = { 1: soil, 2: wood, 3: sponge, 20: ice, 21: plastic, 22: M(CREAM, 0.1) };
+const SHARED = { 1: soil, 2: wood, 3: sponge, 20: ice, 21: plastic, 22: M(CREAM, 0.1), 23: brick, 24: M(ROCK, 0.8), 25: M(BRICK, 0.6), 26: M(ROCK, 0.95), 27: wood };
 const MATS = {
   // STEEL WHITE TOP TILE RED GREEN CHEESE BLUE BREAD DOOR
   bigkitchen: [steel, enamel, M(ROCK, 0.3, 0.2), enamel, enamel, enamel, sponge, enamel, sponge, wood],

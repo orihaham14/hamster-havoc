@@ -85,7 +85,7 @@ export function lamps(R, view) {
   cx = left + w / 2; cy = top + h / 2; time = view.time;
   const cap = R.quality > 1 ? MAX_LIGHTS - SPARE : 8;
   near.length = 0;
-  for (const l of (cache[id] ??= (MAPS[id] || (() => []))())) near.push(l);
+  for (const l of (cache[id] ??= (MAPS[id] || (() => []))().map((l) => ({ ...l, x: R.map.X ? R.map.X(l.x) : l.x })))) near.push(l);
   for (const g of s.gear) {
     if (g.kind === 'burner' && g.on) near.push(L(g.x, g.y - 14, 190, '#4aa0ff', 1.4, 0.8));
     else if (g.kind === 'crystal') near.push(L(g.x, g.y - 8, 210, GLOW[g.c], 1.1, 0.25));

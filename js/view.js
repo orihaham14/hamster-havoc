@@ -3,6 +3,7 @@ import { WEAPONS } from './sim/data.js';
 import { GEAR } from './sim/gear/index.js';
 import { dsin, dcos } from './sim/core.js';
 import { TEAM, ICON, THEMES, drawHamster, paintTerrain, plankPaint, paintSky, Land, ell, box, poly } from './art.js';
+import { paintRooms, paintFalling, Rooms } from './rooms.js';
 import { SFX } from './sound.js';
 import { Renderer } from './gfx/renderer.js';
 
@@ -50,7 +51,7 @@ export class View {
     this.map = MAPS[map];
     this.land = new Land(makeMap(map, seed), this.theme);
     for (const op of sim.s.ops) this.land.op(op, sim.T);
-    this.mini = null; this.miniAt = 0;
+    this.mini = null; this.miniAt = 0; this.rooms = new Rooms(sim);
     this.sky = paintSky(this.theme, 1280, 720);
     if (this.R) this.fill();
   }
@@ -95,7 +96,11 @@ export class View {
       if (SFX[e.t]) SFX[e.t](e);
       if (this.R) this.R.particles.event(e, this);
       switch (e.t) {
-        case 'carve': this.land.carve(e.x, e.y, e.r); this.R?.changed(e.x, e.y, e.r, true); this.mini = null; this.puff(Math.min(16, e.r / 3), e.x, e.y, { v: [1, 4], up: 2, g: 0.18, r: [2, 5], t: [30, 60], col: soil }); break;
+        case 'carve': this.land.op(['c', e.x, e.y, e.r], this.sim.T); this.R?.changed(e.x, e.y, e.r, true); this.mini = null; this.puff(Math.min(16, e.r / 3), e.x, e.y, { v: [1, 4], up: 2, g: 0.18, r: [2, 5], t: [30, 60], col: soil }); break;
+        case 'clear': this.land.op(['w', e.x, e.y, e.w, e.h], this.sim.T); this.R?.changed(e.x + e.w / 2, e.y + e.h / 2, Math.max(e.w, e.h) / 2 + 3); this.mini = null; break;
+        case 'collapse': this.shake = Math.min(18, this.shake + 3 + e.n); break;
+        case 'breakup': this.puff(7, e.x, e.y, { v: [0.4, 2], up: 0.4, r: [5, 13], t: [40, 80], col: ['rgba(150,136,120,.6)', 'rgba(120,106,94,.55)'], grow: 0.22 }); this.puff(9, e.x, e.y, { v: [1, 4], up: 1.5, g: 0.2, r: [2, 5], t: [40, 70], col: ['#a4614a', '#8a7464', '#9a958a'] }); break;
+        case 'rubble': this.land.op(['r', e.x, e.y, e.w], this.sim.T); this.R?.changed(e.x, e.y + 60, 170); this.mini = null; this.shake = Math.min(18, this.shake + 3); this.puff(12, e.x, e.y - 8, { v: [0.6, 3], up: 0.5, r: [8, 18], t: [50, 110], col: ['rgba(160,146,128,.6)', 'rgba(126,112,98,.55)'], grow: 0.3 }); this.puff(10, e.x, e.y - 6, { v: [1, 4.5], up: 2, g: 0.2, r: [2, 5], t: [30, 60], col: ['#a4614a', '#8a7464', '#6d5b4e'] }); break;
         case 'plank': this.land.plank(e.x, e.y, e.ang); this.R?.changed(e.x, e.y, 60); this.mini = null; break;
         case 'coat': this.land.coat(this.sim.T, e.x, e.y, e.r, e.v); this.R?.changed(e.x, e.y, e.r + 2); this.mini = null; break;
         case 'boing': this.puff(6, e.x, e.y + 10, { v: [0.6, 2], r: [2, 4], t: [12, 24], col: ['#fff', '#ffd0e4'] }); break;
@@ -155,7 +160,7 @@ export class View {
     if (!R && engine?.restored && graphics() !== 'classic') { engine = Renderer.make(this.glcv); this.setGraphics(graphics()); return this.draw(0, ui); }
     if (R) {
       this.pace(dt); R.begin(this, dt, cx, cy);
-      const b = on(this.back.c, this.bd, true); this.map.back?.(b, this); on(b, this.bd); R.scenery.paint(b, R.box, T);
+      const b = on(this.back.c, this.bd, true); this.map.back?.(b, this); on(b, this.bd); paintRooms(b, this); on(b, this.bd); R.scenery.paint(b, R.box, T);
       const q = on(this.front.c, this.gd, true); on(this.top, this.d, true); this.c = q;
       this.things(q, cx, cy, hw, hh); this.actors(q);
       this.c = this.top; this.guides(this.top, ui); this.notes(this.top, f);
@@ -165,7 +170,7 @@ export class View {
     const c = on(this.top, this.d, true); c.save(); c.setTransform(this.d, 0, 0, this.d, 0, 0);
     this.sky.forEach((img, i) => c.drawImage(img, ...far[i])); c.restore();
     this.waves(c, s.water - 6, 0.5, cx, hw);
-    this.map.back?.(c, this);
+    this.map.back?.(c, this); paintRooms(c, this);
     this.land.draw(c, cx - hw, cy - hh, cx + hw, cy + hh);
     this.things(c, cx, cy, hw, hh); this.guides(c, ui); this.actors(c);
     for (const q of s.flames) this.flame(q);
@@ -175,7 +180,7 @@ export class View {
   }
   /** Working parts, bowls, props and crates. */
   things(c, cx, cy, hw, hh) {
-    const s = this.sim.s;
+    const s = this.sim.s; paintFalling(c, this);
     for (const g of s.gear) if (Math.abs(g.x - cx) < hw + 80 && Math.abs(g.y - cy) < hh + 80) this.gear(g);
     for (const b of s.bowls) this.bowl(b);
     for (const p of s.props) this.prop(p);

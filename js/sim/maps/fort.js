@@ -170,10 +170,10 @@ export default {
       for (const x of [260, 322, 534]) S.rect(x, 564, 26, 26, wall);
 
       // No-man's land: pillows, blocks, a shelf on strings and a high shelf.
-      for (let x = -70; x <= 70; x++) { const k = 1 - (x * x) / 4900; const h = Math.round((tall ? 40 : 30) * Math.sqrt(k)); S.rect(1420 + c + x, G - h, 1, h + 2, pillow); }
+      for (let x = -45; x <= 45; x++) { const k = 1 - (x * x) / 2025; const h = Math.round((tall ? 38 : 30) * k); S.rect(1386 + x, G - h, 1, h + 2, pillow); }
       S.stairs(1500, G, 1600, 1006); S.rect(1600, 1000, 200, 16, BOARD);
       S.stairs(1760, 1000, 1840, 886); S.rect(1840, 880, 130 + b, 14, BOOK);
-      S.rect(1690 + a, 1140, 44, 40, BLOCK); if (extra) S.rect(1602, 970, 34, 30, BLOCK);
+      S.rect(1620 + a, 1140, 44, 40, BLOCK); if (extra) S.rect(1602, 970, 34, 30, BLOCK);
       S.circle(1690, 996, 18, pillow); S.rect(1668, 1000, 44, 16, BOARD);
 
       // The honey moat and the bridge over it.

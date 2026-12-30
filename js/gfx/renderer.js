@@ -22,7 +22,7 @@ export class Renderer {
   static make(canvas) {
     try {
       const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
-      if (!gl || gl.isContextLost() || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 5000) return null;
+      if (!gl || gl.isContextLost() || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 8192) return null;
       return new Renderer(canvas, gl);
     } catch (e) { console.warn('Classic drawing:', e.message); return null; }
   }

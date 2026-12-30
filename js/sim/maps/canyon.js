@@ -56,7 +56,7 @@ const toytrain = {
   busy: (g) => !!g.go,
   between(sim, g) {
     if (sim.s.turn % 2) return false;
-    g.to = g.x > (LEFT + RIGHT) / 2 ? LEFT : RIGHT;
+    g.to = g.x > sim.map.X((LEFT + RIGHT) / 2) ? sim.map.X(LEFT) : sim.map.X(RIGHT);
     g.go = true; g.hit = [];
     sim.emit('fx', { x: g.x + 100, y: g.y - 60, n: 16, col: ['#ffffff', '#e8e2da'], say: 'Toot toot!', sfx: 'toast' });
     return true;

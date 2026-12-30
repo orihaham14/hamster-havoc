@@ -1,4 +1,5 @@
 import { dsin, dcos } from './core.js';
+import { isBuilt, clearCells, heapCells } from './buildings.js';
 
 const rings = new Map();
 function ring(r) {
@@ -79,6 +80,16 @@ export class Terrain {
     }
   }
 
+  /** Blows a hole. Walls of buildings are tougher than soil, so a big blast takes a smaller bite out of them. */
+  crater(cx, cy, r) {
+    if (r < 30) { this.circle(cx, cy, r, 0); return; }
+    const m = r < 70 ? MASONRY : 1; const q = r * r * m * m;
+    for (let y = Math.max(0, cy - r); y <= Math.min(this.h - 1, cy + r); y++) {
+      const dy = y - cy; const half = Math.floor(Math.sqrt(r * r - dy * dy));
+      for (let x = Math.max(0, cx - half); x <= Math.min(this.w - 1, cx + half); x++) { const i = y * this.w + x; if (this.mask[i] && ((x - cx) * (x - cx) + dy * dy <= q || !isBuilt(this.mask[i]))) this.mask[i] = 0; }
+    }
+  }
+
   /** Turns the surface of the ground inside a circle into another material. */
   coat(cx, cy, r, v) {
     const hit = [];
@@ -131,9 +142,12 @@ export class Terrain {
     }
   }
 
-  /** Replays one recorded change: ['c',x,y,r] a crater, ['p',x,y,ang] a plank, ['f',x,y,r,holes] foam, ['m',x,y,r,material] a coat. */
+  /** Replays one recorded change: ['c',x,y,r] a crater, ['p',x,y,ang] a plank, ['f',x,y,r,holes] foam, ['m',x,y,r,material] a coat,
+   *  ['w',x,y,w,h] a piece of building taken away, ['r',x,y,w,size,seed] a heap of rubble. */
   apply(op) {
-    if (op[0] === 'c') this.circle(op[1], op[2], op[3], 0);
+    if (op[0] === 'c') this.crater(op[1], op[2], op[3]);
+    else if (op[0] === 'w') clearCells(this, op[1], op[2], op[3], op[4]);
+    else if (op[0] === 'r') heapCells(this, op[1], op[2], op[3], op[4], op[5]);
     else if (op[0] === 'm') this.coat(op[1], op[2], op[3], op[4]);
     else if (op[0] === 'f') this.foam(op[1], op[2], op[3], op[4]);
     else this.beam(op[1], op[2], PLANK_LEN, PLANK_THICK, op[3], WOOD);
@@ -149,3 +163,5 @@ export class Terrain {
 export const FOAM_GAP = 15;
 export const PLANK_LEN = 96;
 export const PLANK_THICK = 12;
+/** How much of a middling crater goes through brick and concrete; the biggest go right through. */
+export const MASONRY = 0.66;

@@ -1,6 +1,7 @@
 import { dsin, dcos, rnd, rint, clamp, len, hashString } from './core.js';
 import { MAPS, makeMap, standing, spread, fronts } from './maps.js';
 import { FOAM, WOOD, ICE, BOUNCE, HONEY } from './terrain.js';
+import { Town } from './buildings.js';
 import { GEAR } from './gear/index.js';
 import { WEAPONS, ROLES, CORE, LOOT, BIG_LOOT, STOCK, NAMES, RULES } from './data.js';
 
@@ -17,6 +18,7 @@ export class Sim {
     this.map = MAPS[cfg.map];
     this.T = makeMap(cfg.map, cfg.seed);
     this.ev = [];
+    this.town = new Town(this);
     if (saved) {
       this.s = saved;
       for (const op of saved.ops) this.T.apply(op);
@@ -37,7 +39,7 @@ export class Sim {
       moved: false, acted: false, locked: '', shots: 0, digs: 0, planks: 0, grabs: 0, weapon: 'bazooka', aim: 300, power: 0,
       inp: { m: 0, v: 0 }, hams: [], shotsFlying: [], props: [], crates: [], bowls: [], ops: [], burst: null, rope: null, drill: null, id: 1,
       flames: [], pops: [], foams: [], gear: [], pilot: 0, steer: -1, rides: 0, sentried: false, hazard: false,
-      stock: [{ ...STOCK }, { ...STOCK }], ride: null, map: {},
+      stock: [{ ...STOCK }, { ...STOCK }], ride: null, map: {}, blds: this.town.fresh(), falls: [],
     };
     this.s = s;
     for (const g of this.map.gear || []) s.gear.push({ id: s.id++, ...g });
@@ -340,7 +342,7 @@ export class Sim {
   // ---- damage --------------------------------------------------------------
 
   /** Changes the ground, and remembers it for a player who rejoins. */
-  change(op) { this.s.ops.push(op); this.T.apply(op); }
+  change(op) { this.s.ops.push(op); this.T.apply(op); if (op[0] === 'c') this.town.shake(op[1], op[2], op[3]); }
   /** Turns the ground's surface into ICE, BOUNCE, HONEY or a map's own material. */
   coat(x, y, r, v) { const op = ['m', Math.round(x), Math.round(y), Math.round(r), v]; this.change(op); this.emit('coat', { x: op[1], y: op[2], r: op[3], v }); }
   /** What a hamster stands on. */
@@ -720,6 +722,7 @@ export class Sim {
     for (const q of s.pops.slice()) this.stepPop(q);
     for (const f of s.foams) this.stepFoam(f);
     for (const g of s.gear) GEAR[g.kind].step?.(this, g);
+    this.town.step();
     if (this.T.boxes.length || s.gear.some((g) => GEAR[g.kind].box)) this.boxes();
     this.heat();
     for (const k of ['shotsFlying', 'props', 'crates', 'bowls', 'flames', 'pops', 'foams', 'gear']) if (s[k].some((p) => p.gone)) s[k] = s[k].filter((p) => !p.gone);
@@ -731,7 +734,7 @@ export class Sim {
     const s = this.s;
     s.wait--;
     s.still++;
-    const busy = s.burst || s.shotsFlying.length || s.pops.length || s.foams.length || s.flames.some((f) => !f.ground) || s.props.some((p) => p.trig) || s.hams.some((h) => !h.dead && (!h.ground || Math.abs(h.slide) > 0.05)) || s.gear.some((g) => GEAR[g.kind].busy?.(g));
+    const busy = s.burst || s.falls.length || s.shotsFlying.length || s.pops.length || s.foams.length || s.flames.some((f) => !f.ground) || s.props.some((p) => p.trig) || s.hams.some((h) => !h.dead && (!h.ground || Math.abs(h.slide) > 0.05)) || s.gear.some((g) => GEAR[g.kind].busy?.(g));
     if (s.wait > 0 || (busy && s.still < 900)) return;
     const faint = s.hams.find((h) => !h.dead && h.hp <= 0);
     if (faint) { this.kill(faint, false); s.wait = 35; return; }
