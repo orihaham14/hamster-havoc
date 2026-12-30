@@ -172,3 +172,20 @@ test('falling walls hurt, but one collapse cannot kill a healthy hamster', () =>
   const { sim, s, q, up } = yard(); const h = s.hams[0]; Object.assign(h, { x: q.x + 80, y: q.y - 13, ground: true }); const hp = h.hp;
   sim.explode(q.x + 170, q.y - 2, 50, 0, 0); settle(sim); assert.ok(up() < 12, `${up()} parts left`); assert.ok(h.hp < hp && h.hp >= hp - 40, `${hp} to ${h.hp}`);
 });
+
+/** The active hamster drives a vehicle of No Man's Land from its parking place towards x. Returns where it ends up. */
+function drive(kind, dir, before) {
+  const sim = new Sim(cfg('trenches', 3)); const { s } = sim; const h = sim.active; s.props = []; s.hams.forEach((o) => { if (o !== h) o.x = 7700; });
+  const c = s.cars.find((q) => q.kind === kind && q.x < 3900); before?.(sim); Object.assign(h, { x: c.x, y: c.y - 2, ground: true }); sim.step([['u']]); assert.equal(h.in, c.id);
+  for (let i = 0; i < 900; i++) { c.fuel = 99; s.timer = 999; sim.step([['m', dir]]); } return { x: c.x, sim, c };
+}
+test('trenches: a tank is stopped by the barriers until they are blown away, and flattens the wire', () => {
+  const { x, sim } = drive('tank', -1); assert.ok(x > 2880 && x < 2950, `stopped at ${x}`); assert.equal(sim.s.gear.length, 1);
+  const open = drive('tank', -1, (m) => { for (const q of [2758, 2812, 2866]) m.explode(q, 1140, 38, 0, -1); }).x; assert.ok(open < 2700, `got to ${open}`);
+  assert.ok(drive('tank', 1).x > 3700, 'the bridge carries a tank');
+});
+test('trenches: the car gets from the fort to the front, and the barriers stop it there', () => { const { x } = drive('car', 1); assert.ok(x > 2640 && x < 2745, `stopped at ${x}`); });
+test('trenches: wire slows a hamster down', () => {
+  const walk = (cut) => { const sim = new Sim(cfg('trenches', 3)); const { s } = sim; const h = sim.active; s.cars = []; s.props = []; if (cut) s.gear = []; Object.assign(h, { x: 2990, y: 1158, ground: true, items: [], role: 'gunner' }); for (let i = 0; i < 60; i++) sim.step([['m', -1]]); return 2990 - h.x; };
+  assert.ok(walk(false) < walk(true) * 0.5, `${walk(false)} and ${walk(true)}`);
+});
