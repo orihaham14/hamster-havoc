@@ -37,11 +37,11 @@ const cavern = (y, high) => (T, x0, x1, o) => {
   for (let i = -half; i <= half; i++) { const e = (i / half) * (i / half) * (i / half) * (i / half); const top = Math.round(y - (high * (1 - e) + 90 * e) - n(i + 1500) * 26); T.rect(x0 + 20 + half + i, top, 1, y - top, 0); }
 };
 
-/** A floating soap bar at each end to climb into a boat from, with a ramp up through a gap in the plank. */
+/** A soap bar at each end to climb into a boat from, down to the bottom so that no boat slips under it, with a ramp up through a gap in the plank. */
 const landings = (T, x0, x1) => {
   for (const [x, d] of [[x0 + 20, 1], [x1 - 20, -1]]) {
     const bar = (a, y, w, h, v) => T.rect(d > 0 ? x + a : x - a - w, y, w, h, v);
-bar(8, 1300, 72, 34, 0); bar(100, T.h - 88, 110, 24, 7);
+bar(8, 1300, 72, 34, 0); bar(100, T.h - 88, 110, 88, 7);
     for (let i = 0; i <= 135; i++) bar(4 + i, 1310 + Math.round(i * 0.755), 1, 12, 2);
   }
 };
