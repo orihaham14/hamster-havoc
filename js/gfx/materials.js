@@ -46,7 +46,7 @@ void main() {
 
   // Craters in thick ground show a wall behind them. Thin things (also tall ones) leave nothing.
   float wall = 0.0;
-  if (p.a < 0.996 && d < 2.0 && was > 28.0) wall = smoothstep(28.0, 48.0, min(was, min(ground(w - vec2(18, 0)).w, ground(w + vec2(18, 0)).w)));
+  if (p.a < 0.996 && d < 2.0 && was > 28.0) wall = smoothstep(28.0, 48.0, min(was, min(ground(w - vec2(26, 0)).w, ground(w + vec2(26, 0)).w)));
   vec3 wc = vec3(0); vec2 wn = vec2(0); float wo = 1.0;
   if (wall > 0.0) backWall(w, d, two, wc, wn, wo);
   if (p.a < 0.004) {

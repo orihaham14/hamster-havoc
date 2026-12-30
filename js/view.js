@@ -58,7 +58,7 @@ export class View {
     this.map = MAPS[map];
     this.land = new Land(makeMap(map, seed), this.theme);
     for (const op of sim.s.ops) this.land.op(op, sim.T);
-    this.mini = null; this.miniAt = 0; this.rooms = new Rooms(sim);
+    this.mini = null; this.miniAt = 0; this.rooms = new Rooms(sim); this.pieces = new Map();
     this.sky = paintSky(this.theme, 1280, 720);
     if (this.R) this.fill();
   }
@@ -105,6 +105,7 @@ export class View {
       switch (e.t) {
         case 'carve': this.land.op(['c', e.x, e.y, e.r], this.sim.T); this.R?.changed(e.x, e.y, e.r, true); this.mini = null; this.puff(Math.min(16, e.r / 3), e.x, e.y, { v: [1, 4], up: 2, g: 0.18, r: [2, 5], t: [30, 60], col: soil }); break;
         case 'clear': this.land.op(['w', e.x, e.y, e.w, e.h], this.sim.T); this.R?.changed(e.x + e.w / 2, e.y + e.h / 2, Math.max(e.w, e.h) / 2 + 3); this.mini = null; break;
+        case 'loose': { this.pieces.set(e.id, this.land.piece(e)); this.land.op(['l', e.runs], this.sim.T); this.R?.changed(e.x + e.w / 2, e.y + e.h / 2, Math.max(e.w, e.h) / 2 + 6); this.mini = null; if (e.n > 1500) this.shaker.hit(3, this.near(e.x + e.w / 2, e.y + e.h)); this.puff(8, e.x + e.w / 2, e.y + e.h / 2, { v: [0.4, 2], up: 0.3, g: 0.1, r: [3, 8], t: [30, 60], col: ['rgba(150,136,120,.6)', 'rgba(110,98,86,.55)'], grow: 0.2 }); break; }
         case 'collapse': this.shaker.hit(3 + e.n, this.near(e.x, e.y)); this.shaker.tremble(1.2, this.near(e.x, e.y)); break;
         case 'breakup': this.puff(7, e.x, e.y, { v: [0.4, 2], up: 0.4, r: [5, 13], t: [40, 80], col: ['rgba(150,136,120,.6)', 'rgba(120,106,94,.55)'], grow: 0.22 }); this.puff(9, e.x, e.y, { v: [1, 4], up: 1.5, g: 0.2, r: [2, 5], t: [40, 70], col: ['#a4614a', '#8a7464', '#9a958a'] }); break;
         case 'rubble': this.land.op(['r', e.x, e.y, e.w], this.sim.T); this.R?.changed(e.x, e.y + 60, 170); this.mini = null; this.shaker.hit(3, this.near(e.x, e.y)); this.puff(12, e.x, e.y - 8, { v: [0.6, 3], up: 0.5, r: [8, 18], t: [50, 110], col: ['rgba(160,146,128,.6)', 'rgba(126,112,98,.55)'], grow: 0.3 }); this.puff(10, e.x, e.y - 6, { v: [1, 4.5], up: 2, g: 0.2, r: [2, 5], t: [30, 60], col: ['#a4614a', '#8a7464', '#6d5b4e'] }); break;

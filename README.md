@@ -103,7 +103,8 @@ Code of a map that needs the final position of something uses `sim.map.X(oldX)`.
 `js/sim/buildings.js` builds houses, flats, works and bunkers out of panels: walls, floors, stairs, roofs, chimneys. A panel falls
 when too little of it is left, when what carries it falls, or when a wall has no floor left to hold it. Falling pieces hurt (9 each,
 27 at most per hamster and turn) and turn into heaps of rubble. `sim.s.blds` says which panels stand and `sim.s.falls` holds the
-pieces in the air. `js/rooms.js` paints the rooms and the falling pieces.
+pieces in the air. `js/sim/loose.js` does the same for any other piece of a map: after each hole it follows what is around it,
+and whatever no longer hangs on the ground or on something big falls. `js/rooms.js` paints the rooms and the falling pieces.
 
 `trenches.js` is built at full width by itself: it exports its own `specs` and `plans` for the buildings, and raises them in `make`.
 

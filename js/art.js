@@ -1,5 +1,6 @@
 // Every picture in the game is drawn here in code, so there are no image files.
 
+import { eachRun } from './sim/loose.js';
 import { INK, ell, poly, box, line } from './draw.js';
 import { WEAPONS } from './sim/weapons/index.js';
 import { MAPS } from './sim/maps/index.js';
@@ -179,8 +180,14 @@ export class Land {
     const cv = document.createElement('canvas'); cv.width = x1 - x0; cv.height = y1 - top; cv.getContext('2d').putImageData(img, 0, 0);
     this.at((x0 + x1) / 2, (y0 + y1) / 2, Math.max(x1 - x0, y1 - y0) / 2, (c) => { if (!built) c.clearRect(x0, y0, x1 - x0, y1 - y0); c.drawImage(cv, 0, y0 - top, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0); });
   }
+  /** The picture of a loose piece, before it is taken out of the ground. */
+  piece(e) {
+    const cv = document.createElement('canvas'); cv.width = e.w + 8; cv.height = e.h + 8; const c = cv.getContext('2d'); c.translate(4 - e.x, 4 - e.y);
+    c.beginPath(); eachRun(e.runs, (x, y, w, h) => c.rect(x, y, w, h)); c.clip(); this.draw(c, e.x - 4, e.y - 4, e.x + e.w + 4, e.y + e.h + 4); return cv;
+  }
   op(o, T) {
     if (o[0] === 'w') { this.refresh(T, o[1] - 2, o[2] - 2, o[3] + 4, o[4] + 4); return; }
+    if (o[0] === 'l') { eachRun(o[1], (x, y, w, h) => this.at(x + w / 2, y + h / 2, Math.max(w, h), (c) => c.clearRect(x, y, w, h))); return; }
     if (o[0] === 'r') { this.refresh(T, o[1] - o[3] / 2 - 2, o[2] - 90, o[3] + 4, 360); return; }
     if (o[0] === 'c' && o[3] >= 30) { this.carve(o[1], o[2], o[3]); this.refresh(T, o[1] - o[3], o[2] - o[3], o[3] * 2, o[3] * 2, true); return; }
     if (o[0] === 'm') { this.coat(T, o[1], o[2], o[3], o[4]); return; } if (o[0] === 'c') this.carve(o[1], o[2], o[3]); else if (o[0] === 'f') this.foam(o[1], o[2], o[3], o[4]); else this.plank(o[1], o[2], o[3]); }
