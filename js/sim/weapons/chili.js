@@ -1,9 +1,9 @@
 import { rnd } from '../core.js';
 import { shell } from './lib.js';
-import { INK, box, line, poly } from '../../draw.js';
+import { box, poly, line, INK } from './paint.js';
 
 export default {
-  name: 'Chili Bottle', kind: 'throw', dmg: 18, r: 22, speed: 12, loot: 6, size: 0.8,
+  name: 'Fire Bottle', kind: 'throw', dmg: 18, r: 22, speed: 12, loot: 6, size: 0.8,
   text: 'Leaves a fire for two more turns. Burns planks, sets off barrels, and makes popcorn explode.',
   step: shell,
   done(sim, p) {
@@ -12,7 +12,7 @@ export default {
     sim.emit('ignite', { x: p.x, y: p.y });
   },
   icon(c) {
-    box(c, -6, -4, 12, 17, 3.5, '#ff4a2a'); box(c, -2.5, -12, 5, 9, 1, '#ff7a45'); box(c, -3.5, -15, 7, 4, 1.2, '#3f9424'); box(c, -6, 0, 12, 7, 0, '#fff3c4', INK, 1);
-    poly(c, [[-3, 4.5], [0, 1.5], [3.5, 2.5], [0, 5.5]], '#ff4a2a', null); line(c, [[-3, -2], [-3, -1]], '#ffd0b0', 1.6);
+    const g = c.createLinearGradient(-7, 0, 7, 0); g.addColorStop(0, '#4f7a3c'); g.addColorStop(0.35, '#9cc572'); g.addColorStop(1, '#2f4f26'); box(c, -6.5, -4, 13, 17, 3, g, INK, 1.5); box(c, -5.2, 3, 10.4, 9, 2, 'rgba(214,132,40,.75)', null); box(c, -2.6, -11, 5.2, 8, 1, g, INK, 1.3);
+    poly(c, [[-3, -10], [3, -10], [4.5, -4], [1, -6], [-2, -3]], '#e3d6b4', INK, 1); poly(c, [[-3.4, -11], [0, -18], [3.4, -11]], '#ff8a2a', '#c23a12', 1.1); poly(c, [[-1.6, -11], [0.2, -15], [1.8, -11]], '#ffe27a', null); line(c, [[-4, -1], [-4, 9]], 'rgba(255,255,255,.55)', 1.2);
   },
 };

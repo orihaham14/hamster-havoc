@@ -135,7 +135,9 @@ export class View {
         case 'grab': this.puff(12, e.x, e.y, { v: [1, 3], r: [2, 4], t: [16, 30], col: ['#ffd23f', '#fff'] }); break;
         case 'die': this.say(e.x, e.y - 50, e.drowned ? 'Splash!' : 'Bye bye!', '#fff', 22); this.puff(18, e.x, e.y, { v: [0.5, 2.5], up: 1.5, r: [4, 9], t: [30, 60], col: ['#fff', '#ffe9c4'] }); break;
         case 'splash': this.puff(12, e.x, this.sim.s.water, { v: [1, 3], up: 3, g: 0.2, r: [2, 5], t: [24, 44], col: ['#fff', THEMES[this.theme].water] }); break;
-        case 'shot': { const n = Math.hypot(e.x2 - e.x, e.y2 - e.y) || 1; this.shaker.kick((e.x - e.x2) / n, (e.y - e.y2) / n, 7 * this.near(e.x, e.y)); } if (this.R) break; this.parts.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, vx: 0, vy: 0, g: 0, r: 3, life: 1, k: 1 / 8, col: 'line', grow: 0 }); this.puff(4, e.x2, e.y2, { v: [1, 2.4], r: [1.5, 3], t: [10, 22], col: ['#fff3b0', '#7ed957'] }); break;
+        case 'shot': if (e.still) { if (!this.R) this.parts.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, vx: 0, vy: 0, g: 0, r: 2, life: 1, k: 1 / 7, col: 'line', grow: 0 }); break; } { const n = Math.hypot(e.x2 - e.x, e.y2 - e.y) || 1; this.shaker.kick((e.x - e.x2) / n, (e.y - e.y2) / n, ({ shotgun: 16, atrifle: 18, rifle: 12, sentry: 3 }[e.w] || 7) * this.near(e.x, e.y)); } if (this.R) break; this.parts.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, vx: 0, vy: 0, g: 0, r: 3, life: 1, k: 1 / 8, col: 'line', grow: 0 }); this.puff(4, e.x2, e.y2, { v: [1, 2.4], r: [1.5, 3], t: [10, 22], col: ['#fff3b0', '#ffb52e'] }); break;
+        case 'shards': for (let i = 0; i < 14 && !this.R; i++) { const a = i * 0.449; this.parts.push({ x: e.x, y: e.y, x2: e.x + Math.cos(a) * e.r * rand(0.6, 1), y2: e.y + Math.sin(a) * e.r * rand(0.6, 1), vx: 0, vy: 0, g: 0, r: 1.6, life: 1, k: 1 / 9, col: 'line', grow: 0 }); } break;
+        case 'gas': this.puff(18, e.x, e.y, { v: [0.6, 3], r: [8, 18], t: [40, 80], col: ['rgba(176,196,60,.5)', 'rgba(140,160,44,.5)'], grow: 0.2 }); break;
         case 'cloud': case 'shield': if (this.R) break; this.parts.push({ x: e.x, y: e.y, vx: 0, vy: 0, g: 0, r: e.r, life: 1, k: 1 / 45, col: e.t === 'cloud' ? '#7df0a5' : '#6fc0ff', grow: 0, soft: 1 }); break;
         case 'tube': for (const [x, y] of [[e.x, e.y], [e.x2, e.y2]]) this.puff(14, x, y, { v: [1, 3], r: [3, 6], t: [18, 34], col: ['#ffd23f', '#fff', '#9be8ff'] }); break;
         case 'turn': case 'pick': this.linger = null; this.manual = 0; this.target = null; break;
@@ -223,7 +225,19 @@ export class View {
     for (const q of s.cars) this.car(q);
     for (const h of s.hams) if (!h.dead) this.ham(h);
     this.map.front?.(c, this);
+    for (const g of s.gas) this.gas(c, g);
     for (const p of s.shotsFlying) this.flying(p);
+  }
+  /** A cloud of poison: puffs that roll over each other, with a rim that shows how far it reaches. */
+  gas(c, g) {
+    const r = WEAPONS.gas.r; const seen = this.shown.get(`g${g.id}`) || { x: g.x, n: 0 }; seen.x += (g.x - seen.x) * 0.03; seen.n = Math.min(1, seen.n + 0.03); this.shown.set(`g${g.id}`, seen);
+    if (Math.abs(seen.x - this.cam.x) > this.w / 2 / this.zoom + r * 1.4) return;
+    const t = this.time; const thick = (0.13 + 0.045 * g.ttl) * seen.n; c.save(); c.translate(seen.x, g.y);
+    for (let i = 0; i < 16; i++) {
+      const a = i * 2.4 + t * 0.12 * (i % 2 ? 1 : -1); const d = r * 0.86 * Math.sqrt((i + 0.5) / 16); const q = r * (0.42 + 0.1 * Math.sin(t * 0.8 + i * 1.9)); const x = Math.cos(a) * d; const y = Math.sin(a) * d * 0.8;
+      const o = c.createRadialGradient(x, y, 0, x, y, q); const col = i % 3 ? '178,190,52' : '132,148,38'; o.addColorStop(0, `rgba(${col},${thick * 1.5})`); o.addColorStop(0.6, `rgba(${col},${thick})`); o.addColorStop(1, `rgba(${col},0)`); ell(c, x, y, q, q, o, null);
+    }
+    c.setLineDash([4, 8]); ell(c, 0, 0, r, r, null, 'rgba(226,238,110,.8)', 2); c.setLineDash([]); c.restore(); this.text(String(g.ttl), seen.x, g.y - r * 0.72, 15, '#dfe87a');
   }
   /** Health bars and floating words. */
   notes(c, f) {
@@ -343,8 +357,7 @@ export class View {
   }
   flying(p) {
     const c = this.c; c.save(); c.translate(p.x, p.y);
-    const a = Math.atan2(p.vy, p.vx);
-    if (p.w === 'bazooka') { c.rotate(a); poly(c, [[-9, -4], [3, -4.5], [10, 0], [3, 4.5], [-9, 4]], '#2f2a26'); poly(c, [[-7, -1], [6, 0]], null, '#fff', 1.6, false); if (Math.random() < 0.7) this.puff(1, p.x, p.y, { v: [0, 0.4], r: [2, 5], t: [16, 34], col: ['rgba(255,255,255,.7)'], grow: 0.1 }); } else {
+    {
       const W = WEAPONS[p.w]; const k = W.size || 0.7;
       c.save(); if (W.draw) W.draw(c, p, this); else { c.scale(k, k); if (W.upright) c.translate(0, -6); else c.rotate(p.rest ? 0 : (p.x + p.age * p.dir * 2) * 0.09); ICON[W.face || p.w](c); } c.restore();
       if (p.fuse > 0 && !W.hideFuse) this.text(String(Math.ceil(p.fuse / 60)), 0, -18, 17, p.fuse < 70 ? '#ff4b55' : '#fff');

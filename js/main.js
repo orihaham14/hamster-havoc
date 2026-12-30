@@ -197,13 +197,14 @@ function howTo() {
     'You get one attack per turn, then five seconds to hide. Digging does not count as an attack.',
     'Big maps have working parts. Stand on a pipe or a toaster and a button appears to use it, twice per turn.',
     'Fire burns each hamster once per turn. It also burns planks, sets off barrels and makes popcorn foam explode.',
+    'Poison gas hurts everyone inside it after each turn. The wind moves the cloud, and it is gone after three turns.',
     'Walk up to a tank, car, boat or helicopter and press the yellow button to climb in. Each turn it gets a full tank of fuel.',
     'A vehicle takes the damage for the hamster inside, until it blows up. Tanks, boats and helicopters carry a few shots for the whole match. A car hurts by driving into enemies.',
     'In a helicopter the up and down arrows fly, and dragging aims the gun. Land before the fuel runs out, and never over water.',
-    'Drag to steer a Paper Plane while it flies.',
+    'Drag to steer a Flying Bomb while it flies.',
     'Your team also shares a few special weapons. Each has a limited number of uses, and the biggest ones unlock after a few rounds.',
     'The up and down arrows aim higher and lower. Tap for small steps, or hold to go faster.',
-    'Everyone has the bazooka, grenade, bat and shovel. Each role also has its own special move.',
+    'Everyone has the rocket launcher, frag grenade, trench club and shovel. Each role also has its own special move.',
     'Cheeks hold three extra items. Full cheeks slow you down, and a beaten hamster drops them all.',
     'End your turn beside a full snack bowl to get a free item. The golden bowl in the middle has the best ones.',
     'The small arrows under the wind show the next three turns.',
@@ -315,7 +316,7 @@ function hud() {
   $('pads').classList.toggle('off', !mine);
   const W = WEAPONS[s.weapon]; const btn = $('p-weapon');
   if (btn.dataset.w !== s.weapon) { btn.dataset.w = s.weapon; btn.firstElementChild.src = iconURL(s.weapon); }
-  btn.lastElementChild.textContent = s.weapon === 'shovel' ? `${W.name} (${s.digs})` : s.weapon === 'pea' && s.locked ? 'One more shot' : car ? `${W.name} (${car.ammo})` : W.name;
+  btn.lastElementChild.textContent = s.weapon === 'shovel' ? `${W.name} (${s.digs})` : s.locked && W.shots ? `${W.name} (${W.shots - s.shots})` : car ? `${W.name} (${car.ammo})` : W.name;
   const aims = mine && s.phase === 'play' && !s.pilot && (W.kind === 'throw' || W.kind === 'aim') && sim.canUse(s.weapon);
   document.querySelector('.reel').hidden = !(s.rope || s.ride || aims || (heli && mine));
   $('p-up').ariaLabel = s.rope ? 'Climb the rope' : s.ride || heli ? 'Fly up' : 'Aim higher'; $('p-down').ariaLabel = s.rope ? 'Slide down the rope' : s.ride || heli ? 'Fly down' : 'Aim lower';
@@ -387,7 +388,7 @@ const lift = (e) => {
   if (grip.mode === 'steer') { if (grip.id === e.pointerId) { grip = null; ui.steer = -1; if (match?.mine && match.s.pilot) match.input('t', -1); } return; }
   if (grip.mode !== 'pinch' && !grip.moved && e.type === 'pointerup' && match.mine) {
     const [x, y] = view.toWorld(e.clientX, e.clientY); const s = match.s;
-    const other = s.weapon !== 'swap' && s.hams.find((h) => !h.dead && h.id !== s.active && Math.hypot(h.x - x, h.y - y) < 30 && match.sim.canPick(h.id));
+    const other = s.hams.find((h) => !h.dead && h.id !== s.active && Math.hypot(h.x - x, h.y - y) < 30 && match.sim.canPick(h.id));
     if (other) { match.input('s', other.id); SFX.tap(); } else if (WEAPONS[s.weapon].kind === 'target') { view.target = { x: Math.round(x), y: Math.round(y) }; ui.key = ''; } else if (grip.mode === 'aim') aimAt(e.clientX, e.clientY);
   }
   if (!fingers.size) grip = null; else grip = { mode: 'pinch' };

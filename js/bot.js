@@ -33,12 +33,13 @@ const KIND = {
   bazooka: 'shell', chili: 'shell', ice: 'shell', honey: 'shell', bees: 'shell', cannon: 'shell', broadside: 'shell',
   grenade: 'bounce', walnut: 'bounce', golden: 'bounce', pea: 'line', storm: 'line', rifle: 'line', plane: 'line',
   bat: 'near', glove: 'near', vacuum: 'near', ball: 'roll', mouse: 'roll', homing: 'tap',
+  shotgun: 'line', flamer: 'line', atrifle: 'line', mortar: 'shell', gas: 'shell', artillery: 'sky',
   rain: 'sky', airstrike: 'sky', catpaw: 'sky', driller: 'sky', stampede: 'sky',
   keg: 'keg', heal: 'use', medkit: 'use', sentry: 'use', shield: 'use', trap: 'use', fakecrate: 'use',
 };
-const RANGE = { pea: 620, storm: 540, rifle: 1880, plane: 1500, bat: 46, glove: 165, vacuum: 105, ball: 700, mouse: 750, homing: 1300 };
+const RANGE = { pea: 620, shotgun: 250, flamer: 165, atrifle: 900, storm: 540, rifle: 1880, plane: 1500, bat: 46, glove: 165, vacuum: 105, ball: 700, mouse: 750, homing: 1300 };
 /** What it costs to use something up, in points of damage. */
-const COST = { golden: 14, airstrike: 14, driller: 16, catpaw: 20, stampede: 20, rifle: 3, storm: 3, keg: 4 };
+const COST = { golden: 14, artillery: 18, airstrike: 14, driller: 16, catpaw: 20, stampede: 20, rifle: 3, storm: 3, keg: 4 };
 const DEG = 1800 / Math.PI;
 const angle = (dx, dy) => (Math.round(Math.atan2(-dy, dx) * DEG) + 3600) % 3600;
 const dist = (a, b) => len(a.x - b.x, a.y - b.y);
@@ -51,7 +52,7 @@ function fork(sim) {
   const g = Object.create(sim); const s = sim.s;
   g.s = {
     ...s, inp: { m: 0, v: 0 }, hams: s.hams.map((h) => Object.assign(copy(h), { items: h.items.slice() })), props: s.props.map(copy), crates: s.crates.map(copy),
-    cars: s.cars.map((c) => Object.assign(copy(c), { hits: c.hits.slice() })), stock: s.stock.map((t) => ({ ...t })), shotsFlying: [], flames: [], pops: [], foams: [], falls: [], cuts: [], loose: [], ops: [], burst: null, rng: (Math.random() * 2 ** 31) | 0,
+    gas: s.gas.map(copy), cars: s.cars.map((c) => Object.assign(copy(c), { hits: c.hits.slice() })), stock: s.stock.map((t) => ({ ...t })), shotsFlying: [], flames: [], pops: [], foams: [], falls: [], cuts: [], loose: [], ops: [], burst: null, rng: (Math.random() * 2 ** 31) | 0,
   };
   g.town = { shake() {}, blast() {} };
   g.emit = g.settle = g.change = g.crater = g.coat = () => {};
@@ -63,7 +64,7 @@ function run(g, max = 700) {
   const s = g.s; const alive = (p) => !p.gone;
   for (let t = 0; t < max; t++) {
     s.tick++; let moving = false;
-    if (s.burst) { const b = s.burst; const h = s.hams[b.by]; moving = true; if (s.tick % 5 === 0) { g.hitscan(h, b.a, 560, WEAPONS[b.w || 'storm'].dmg, 0, 1); if (--b.n <= 0 || h.dead) s.burst = null; } }
+    if (s.burst) { moving = true; g.stepBurst(true); }
     for (const p of s.shotsFlying.slice()) if (!p.gone) { g.stepShot(p); moving = true; }
     for (const h of s.hams) if (!h.dead && !h.in && !h.ground) { g.stepHam(h); moving = true; }
     for (const p of s.props) if (!p.gone && (p.trig || !p.ground)) { g.stepProp(p); moving = true; }
@@ -202,6 +203,7 @@ export class Bot {
     for (const id of node.got || []) { const c = s.crates.find((q) => q.id === id); v += c?.item === 'heal' ? Math.min(30, h.max - h.hp) * 0.5 : 8; }
     if (!this.L.wise) for (const p of s.props) if (p.kind === 'fakecrate' && p.team !== h.team && len(p.x - x, p.y - y) < 40) v += 12;
     if (sim.room(h) > 0 && s.bowls.some((b) => !b.rest && len(b.x - x, b.y - y) < 32)) v += 7;
+    if (!node.st.in && s.gas.some((g) => len(g.x - x, g.y - y) < WEAPONS.gas.r + 8)) v -= 12;
     if (y > s.water - 70) v -= s.round > 7 ? 25 : 5;
     return v;
   }
@@ -214,7 +216,7 @@ export class Bot {
     if (kind === 'keg') return foes.some((o) => o.d < 95) ? [{ a: 0, p: 100 }] : [];
     for (const o of foes.slice(0, kind === 'sky' ? 8 : 5)) {
       const dx = o.x - h.x; const dy = o.y - y0; const side = dx >= 0 ? 1 : -1; const flat = side > 0 ? 0 : 1800;
-      if (kind === 'line') { if (g.T.ray(h.x, y0, dx / o.d, dy / o.d, o.d - 14) < 0) out.push({ a: angle(dx, dy), p: 100 }); } else if (kind === 'near') {
+      if (kind === 'line') { if (w === 'atrifle' || g.T.ray(h.x, y0, dx / o.d, dy / o.d, o.d - 14) < 0) out.push({ a: angle(dx, dy), p: 100 }); } else if (kind === 'near') {
         for (const up of [0, 250, 500]) out.push({ a: (angle(dx, dy) + side * up + 3600) % 3600, p: 100 });
       } else if (kind === 'roll') { if (Math.abs(dy) < 260 && !out.some((q) => q.a === flat)) out.push({ a: flat, p: 100 }); } else if (kind === 'tap') out.push({ a: flat, p: 100, tx: o.x, ty: o.y }); else if (kind === 'sky') {
         for (const a of W.flip ? [0, 1800] : [0]) for (const off of w === 'catpaw' ? [0, -50, 50] : [0]) out.push({ a, p: 100, tx: o.x + off, ty: o.y });
@@ -250,11 +252,12 @@ export class Bot {
     if (w === 'fakecrate') return WEAPONS.fakecrate.fits(g, shot.tx, shot.ty) ? (foes.some((o) => dist(o, h) < 500) ? 13 : 7) : -1e9;
     if (w === 'driller') { const holes = []; const T = sim.T; g.T = Object.create(T); g.crater = (x, y, r) => holes.push([x, y, r]); g.T.solid = (x, y) => T.solid(x, y) && !holes.some((o) => len(o[0] - x, o[1] - y) < o[2]); }
     g.last = null; g.fire(h, shot.a, shot.p, shot.fuse, shot.tx, shot.ty);
-    if (s.locked === w) g.fire(h, shot.a, shot.p, shot.fuse, shot.tx, shot.ty);
+    for (let i = 0; i < 4 && s.locked === w; i++) g.fire(h, shot.a, shot.p, shot.fuse, shot.tx, shot.ty);
     if (w === 'keg') { h.x += 9000; h.y = -9000; h.ground = true; } // it will have run away by then
     run(g);
     let v = this.score(sim, g, team) - (COST[w] ?? (CORE.includes(w) ? 0 : 2));
     if (w === 'honey' || w === 'ice') v += v > 5 ? 3 : 0;
+    if (w === 'gas') for (const o of foes) if (!o.in && s.gas.some((q) => dist(o, q) < WEAPONS.gas.r)) v += 9; // it goes on hurting
     // Nobody in reach: at least dig towards somebody.
     if (v === 0 && g.last && w === 'bazooka') v = Math.max(0.1, 4 - Math.min(...foes.map((o) => dist(o, g.last))) / 120);
     return v;
@@ -361,7 +364,7 @@ export class Bot {
   }
   /** The same shot, as this level would really take it. */
   shaky(shot, k = 1) {
-    const L = this.L; const e = Math.max(L.err, k < 1 ? 4 : 0) * k * this.gauss(); const far = shot.w === 'rain' || KIND[shot.w] === 'sky' || KIND[shot.w] === 'tap' ? L.err * 1.5 * this.gauss() : 0;
+    const L = this.L; const e = Math.max(L.err, k < 1 ? 4 : 0) * k * this.gauss(); const far = KIND[shot.w] === 'sky' || KIND[shot.w] === 'tap' ? L.err * 1.5 * this.gauss() : 0;
     const steady = ['use', 'keg', 'roll', 'sky'].includes(KIND[shot.w]);
     return { ...shot, a: steady ? shot.a : (Math.round(shot.a + e) + 3600) % 3600, p: Math.round(clamp(shot.p + L.pow * k * this.gauss(), 5, 100)), tx: shot.tx ? Math.round(shot.tx + far) : shot.tx };
   }

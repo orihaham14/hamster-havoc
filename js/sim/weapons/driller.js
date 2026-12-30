@@ -1,4 +1,4 @@
-import { INK, box, ell, poly, line } from '../../draw.js';
+import { steel, box, poly, line, INK } from './paint.js';
 
 const DEPTH = 230; // pixels of ground it can chew through
 const BITE = 14;
@@ -6,16 +6,16 @@ const BITE = 14;
 // Not sim.blow: here `after` is the number of rounds before unlock.
 function boom(sim, p) { p.gone = true; sim.explode(p.x, p.y, sim.weapon(p.w).r, sim.weapon(p.w).dmg, p.by); }
 
-const cob = (c) => {
-  poly(c, [[-9, 4], [0, 19], [9, 4]], '#c3ced6', INK, 1.6);
-  for (const y of [8, 12]) line(c, [[-6 + (y - 8), y], [6 - (y - 8), y + 2]], '#6d7a85', 1.6);
-  ell(c, 0, -5, 10, 13, '#ffd23f', INK, 1.8);
-  for (const y of [-12, -7, -2, 3]) for (const x of [-4.5, 0, 4.5]) ell(c, x, y, 1.8, 1.8, '#fff0a0', '#c99a12', 0.8);
-  for (const s of [-1, 1]) poly(c, [[s * 4, 7], [s * 15, -9], [s * 12, 5], [s * 6, 10]], '#5fa845', INK, 1.4);
+const buster = (c) => {
+  for (const s of [-1, 1]) poly(c, [[s * 3, -8], [s * 11, -18], [s * 11, -9], [s * 6, -3]], '#4c5458', INK, 1.3);
+  const g = c.createLinearGradient(-8, 0, 8, 0); g.addColorStop(0, '#59623a'); g.addColorStop(0.35, '#a3a878'); g.addColorStop(1, '#30351f');
+  c.beginPath(); c.moveTo(-4, -15); c.lineTo(4, -15); c.quadraticCurveTo(9, -8, 8, 6); c.lineTo(-8, 6); c.quadraticCurveTo(-9, -8, -4, -15); c.closePath(); c.fillStyle = g; c.fill(); c.strokeStyle = INK; c.lineWidth = 1.6; c.stroke();
+  box(c, -8.4, -3, 16.8, 2.6, 0, '#d8b13a', null); box(c, -8.4, 1, 16.8, 1.6, 0, '#c5392c', null); steel(c, -9, 5, 18, 3.4, 1);
+  poly(c, [[-8, 8.4], [0, 20], [8, 8.4]], '#a9b2b6', INK, 1.5); for (const y of [10.5, 13.6]) line(c, [[-6.6 + (y - 10) * 0.7, y], [6.6 - (y - 10) * 0.7, y + 2]], '#4c5458', 1.4);
 };
 export default {
   name: 'Bunker Buster', kind: 'target', stock: 2, after: 3, dmg: 60, r: 78, hideFuse: 1,
-  text: 'A giant steel corn cob drills deep into the ground before it goes BOOM. Nowhere to hide!',
+  text: 'A heavy steel bomb that drills deep into the ground before it goes off. No bunker is safe.',
   fire(sim, h, { tx, spend, act }) {
     const p = sim.launch(h, 'driller', { x: tx, y: -90, vx: 0, vy: 4, fuse: 900 });
     Object.assign(p, { dug: 0, wait: 0 });
@@ -46,10 +46,6 @@ export default {
       p.y += Math.min(3, left);
     }
   },
-  icon(c) { cob(c); },
-  draw(c, p, view) {
-    if (p.wait) c.translate(Math.sin(view.time * 90) * 2, 0);
-    c.scale(1.6, 1.6); cob(c);
-    if (!p.dug) box(c, -1.5, -30, 3, 9, 1, 'rgba(255,255,255,.7)', null);
-  },
+  icon(c) { c.save(); c.scale(0.92, 0.92); buster(c); c.restore(); },
+  draw(c, p, view) { if (p.wait) c.translate(Math.sin(view.time * 90) * 2, 0); c.scale(1.6, 1.6); buster(c); },
 };

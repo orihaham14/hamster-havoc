@@ -1,9 +1,9 @@
 import { len } from '../core.js';
-import { poly, line } from '../../draw.js';
+import { steel, wood, line } from './paint.js';
 
 export default {
-  name: 'Carrot Bat', core: 1, kind: 'aim', dmg: 25, reach: 42, through: 1, button: 'Swing',
-  text: 'Knocks a neighbour flying.',
+  name: 'Trench Club', core: 1, kind: 'aim', dmg: 28, reach: 42, through: 1, button: 'Swing',
+  text: 'A nailed club that knocks a neighbour flying.',
   fire(sim, h, { dx, dy, act }) {
     for (const o of sim.alive()) {
       const ox = o.x - h.x; const oy = o.y - h.y; const d = len(ox, oy);
@@ -15,5 +15,9 @@ export default {
     for (const o of sim.s.props) if (len(o.x - h.x, o.y - h.y) < 44) { o.vx = dx * 7; o.vy = dy * 7 - 2; o.ground = false; }
     sim.emit('swing', { id: h.id }); act();
   },
-  icon(c) { poly(c, [[-13, 1], [-3, -4], [13, -6], [15, 0], [12, 6], [-3, 4]], '#ff8a2a'); line(c, [[2, -5], [4, -1]], '#c75d10', 1.4); line(c, [[8, 5], [7, 1]], '#c75d10', 1.4); line(c, [[-12, 1], [-17, -4]], '#4fa03a', 3); line(c, [[-12, 1], [-18, 2]], '#4fa03a', 3); },
+  icon(c) {
+    wood(c, [[-18, -1.6], [2, -3], [14, -5], [17, -2], [17, 3], [14, 5.6], [2, 3.2], [-18, 1.8]]); for (const x of [5, 12]) steel(c, x, -5.4, 2.6, 11.2, 0.6);
+    for (const [x, y, u] of [[4, -4, -4], [9.4, -5, -4.4], [15.5, -5, -4], [4, 4, 4], [9.4, 5, 4.4], [15.5, 5, 4], [17, 0, 0]]) line(c, [[x, y], [x + (u ? 0.6 : 4), y + u]], '#cfd6d9', 1.7);
+    for (const x of [-16, -13.5, -11]) line(c, [[x, -2.2], [x + 1.4, 2.4]], '#d9c9a0', 1.4);
+  },
 };
