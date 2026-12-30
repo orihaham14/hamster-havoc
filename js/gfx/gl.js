@@ -18,12 +18,14 @@ layout(std140) uniform Frame {
   vec4 uSunCol;    // linear colour, how dark its shadows are (0..1)
   vec4 uSkyAmb;    // light from above, linear
   vec4 uGroundAmb; // light from below, linear
-  vec4 uLights;    // number of point lights, 0, 0, 0
+  vec4 uLights;    // number of point lights, the spot all depth runs towards (x, y), how much smaller the back of the ground looks
   vec4 uLightPos[${MAX_LIGHTS}]; // x, y, height above the scene, reach
   vec4 uLightCol[${MAX_LIGHTS}]; // linear colour, brightness
 };
 vec2 world(vec2 uv) { return uView.xy + vec2(uv.x, 1.0 - uv.y) * uView.zw; }
 vec2 screen(vec2 w) { vec2 q = (w - uView.xy) / uView.zw; return vec2(q.x, 1.0 - q.y); }
+/** What lies at world spot w when one looks past the front of the ground, down to its back (t = 1). */
+vec2 deep(vec2 w, float t) { return uLights.yz + (w - uLights.yz) / (1.0 - uLights.w * t); }
 vec3 toLinear(vec3 c) { return c * c * (c * 0.305306 + 0.682171) + c * 0.012523; }
 vec3 toSrgb(vec3 c) { c = max(c, 0.0); return max(1.055 * pow(c, vec3(0.416667)) - 0.055, 0.0); }
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }

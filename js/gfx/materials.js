@@ -35,6 +35,45 @@ void backWall(vec2 w, float d, bool two, out vec3 col, out vec2 n, out float ao)
   n = (b.xy * 2.0 - 1.0) * 0.55; ao = b.a * (0.85 - rim * 0.45);
 }
 
+/** The sides of the ground that run away from the player: tops of floors below the eye, undersides above it, walls left and right. Returns how solid. */
+float flank(vec2 w, bool two, out vec3 col, out vec2 n, out float rough, out float metal, out float ao, out vec3 light) {
+  vec2 v = w - uLights.yz; float len = max(length(v), 0.01), far = len * uLights.w / (1.0 - uLights.w); v /= len;
+  float t = 0.0, d = groundDist(w); if (-d > far + 1.0) return 0.0;
+  int steps = uTime.w > 2.5 ? 18 : two ? 12 : 8; float least = max(0.8, far / float(steps));
+  for (int i = 0; i < 18; i++) { if (i >= steps || t >= far || d > 0.3) break; t = min(far, t + clamp(-d, least, 64.0)); d = groundDist(w + v * t); }
+  float solid = smoothstep(-0.9, 0.3, d); if (solid <= 0.0) return 0.0;
+  if (d > 0.3) t = max(0.0, t - d);
+  vec2 q = w + v * t; vec2 g = vec2(groundDist(q + vec2(4, 0)) - groundDist(q - vec2(4, 0)), groundDist(q + vec2(0, 4)) - groundDist(q - vec2(0, 4)));
+  n = -g / max(length(g), 0.01); float s = t / max(far, 0.01), z = s * 78.0;
+  uint id = groundId(q - n * 3.0); if (id == 0u) id = groundId(q - n * 1.5); if (id == 0u) id = groundId(q + v * 2.0);
+  int k = int(min(id, 31u)); vec4 m = texelFetch(uTable, ivec2(k, 0), 0), glow = texelFetch(uTable, ivec2(k, 1), 0);
+  float layer = floor(m.x * 255.0 + 0.5), scale = m.w * 1020.0; rough = m.y; metal = m.z; if (id == 0u) { layer = 5.0; rough = 0.6; metal = 0.0; scale = 120.0; glow.a = 0.0; }
+  vec4 p = textureLod(uPaint, (q - n * 5.0) / uMap.xy, 1.0); if (p.a < 0.6) p = textureLod(uPaint, (q - n * 2.0) / uMap.xy, 0.0);
+  col = toLinear(clamp(p.rgb / max(p.a, 0.05), 0.0, 1.0)); vec4 gr = ground(q - n * 2.0); bool soil = id == 1u; float up = smoothstep(0.35, 0.75, -n.y);
+  if (glow.a < 0.02) col = mix(col, luma(col) * vec3(1.05, 0.98, 0.88), uWar.x * (soil ? 0.75 : 1.0));
+  // Two flat pictures, one for tops and undersides and one for walls.
+  vec4 a, b; float side = smoothstep(0.35, 0.65, abs(n.x)); surface(side > 0.5 ? vec2(z, q.y) : vec2(q.x, z), layer, scale, two, a, b); vec2 bump = b.xy * 2.0 - 1.0; ao = b.a;
+  col *= max(0.0, 1.0 + (a.r - 0.5)) * (1.0 + (a.g - 0.5) * vec3(0.3, 0.02, -0.28)); rough = clamp(rough + (b.z - 0.5) * 0.5, 0.05, 1.0);
+  float lump = noise(vec2(q.x * 0.05, z * 0.09)), fresh = smoothstep(5.0, 22.0, gr.w - gr.y);
+  if (soil && up > 0.0) { // what grows on it, and the mud that is trodden into it
+    vec4 ta, tb; surface(vec2(q.x, z), uTop2.w, uTop2.w > 12.5 ? 70.0 : 120.0, two, ta, tb); vec3 tc = mix(uTop.rgb, uTop2.rgb, clamp((0.65 - ta.r) * 1.4, 0.0, 1.0)) * (1.0 + (ta.r - 0.5) * 0.75);
+    col = mix(col, tc, up * (1.0 - fresh)); bump = mix(bump, tb.xy * 2.0 - 1.0, up); }
+  float mud = up * uWar.y * smoothstep(0.35, 0.62, lump + (a.a - 0.5) * 0.3) * (soil ? 1.0 : 0.55) * step(glow.a, 0.02);
+  if (mud > 0.0) { col = mix(col, uMud * (0.6 + a.r * 0.8), mud); rough = mix(rough, 0.42 - 0.2 * uFeel.y, mud); metal *= 1.0 - mud; }
+  if (uFeel.y > 0.0) { float wet = uFeel.y * up; col *= 1.0 - 0.25 * wet; rough = mix(rough, 0.2, wet * smoothstep(0.4, 0.6, noise(vec2(q.x * 0.028, z * 0.05)))); }
+  if (uWar.z > 0.0 && up > 0.6 && gr.z < 0.3) { // puddles; the same cells have the ones on the edge
+    float cell = q.x / 118.0, c = floor(cell), h = hash(vec2(c, 17.0)), u = (fract(cell) - 0.5) / (0.3 + 0.19 * h), y = (z - 30.0) / 28.0;
+    if (hash(vec2(c, 29.0)) < uWar.z * (soil ? 0.72 : 0.24) && glow.a < 0.02) { float pool = 1.0 - u * u - y * y + (noise(vec2(q.x * 0.09, z * 0.07)) - 0.5) * 0.5; col *= 1.0 - 0.4 * smoothstep(-0.4, 0.0, pool); pool = smoothstep(0.0, 0.06, pool) * smoothstep(0.9, 0.97, -n.y);
+      col = mix(col, uMud * 0.13, pool); rough = mix(rough, 0.02, pool); metal *= 1.0 - pool; bump *= 1.0 - pool; }
+  }
+  if (uFeel.z > 0.0) col = mix(col, vec3(0.76, 0.83, 0.93), up * uFeel.z * smoothstep(0.2, 0.4, lump));
+  col *= 1.0 - 0.8 * smoothstep(0.1, 0.9, gr.z); light = col * toLinear(glow.rgb) * glow.a * 1.2 * (1.0 - s);
+  // Dark at the far end and in the crease, so the front edge, on which one stands, stays the clearest line.
+  ao *= mix(0.92, 0.42, s); col *= mix(0.82, 0.6, s);
+  n = n * 0.86 + bump * 0.3; n /= max(1.0, length(n) / 0.94);
+  return solid;
+}
+
 float hotPaint(float g) { return step(0.02, g); }
 void main() {
   vec2 w = world(vUv); if (w.y < uMap.y + 200.0) w.y = min(w.y, uMap.y - 2.0); // the ground goes on below the map
@@ -44,13 +83,16 @@ void main() {
   vec4 p = texture(uPaint, uv); vec4 gr = ground(w); float d = gr.x, depth = gr.y, burnt = gr.z, was = gr.w;
   bool two = uTime.w > 1.5;
 
+  vec3 sc = vec3(0), sg = vec3(0); vec2 sn = vec2(0); float sr = 1.0, sm = 0.0, so = 1.0, flat_ = 0.0;
+  if (p.a < 0.996) flat_ = flank(w, two, sc, sn, sr, sm, so, sg);
   // Craters in thick ground show a wall behind them. Thin things (also tall ones) leave nothing.
   float wall = 0.0;
-  if (p.a < 0.996 && d < 2.0 && was > 28.0) wall = smoothstep(28.0, 48.0, min(was, min(ground(w - vec2(26, 0)).w, ground(w + vec2(26, 0)).w)));
+  if (p.a < 0.996 && flat_ < 0.99) { vec2 q = deep(w, 1.0); q.y = min(q.y, uMap.y - 2.0); vec4 e = ground(q); if (e.w > 28.0) wall = smoothstep(28.0, 48.0, min(e.w, min(ground(q - vec2(26, 0)).w, ground(q + vec2(26, 0)).w))); }
   vec3 wc = vec3(0); vec2 wn = vec2(0); float wo = 1.0;
-  if (wall > 0.0) backWall(w, d, two, wc, wn, wo);
+  if (wall > 0.0) { vec2 q = deep(w, 1.0); q.y = min(q.y, uMap.y - 2.0); backWall(q, groundDist(q), two, wc, wn, wo); }
+  float rough0 = 0.95; if (flat_ > 0.0) { float f = flat_ / max(flat_ + wall * (1.0 - flat_), 0.001); wc = mix(wc, sc, f); wn = mix(wn, sn, f); wo = mix(wo, so, f); rough0 = mix(0.95, sr, f); sm *= f; sg *= f; wall = flat_ + wall * (1.0 - flat_); }
   if (p.a < 0.004) {
-    if (wall > 0.0) { oAlbedo = vec4(sqrt(wc), wall); oNormal = vec4(wn * 0.5 + 0.5, 0.95, 0); oGlow = vec4(0, 0, 0, wo); }
+    if (wall > 0.0) { oAlbedo = vec4(sqrt(wc), wall); oNormal = vec4(wn * 0.5 + 0.5, rough0, sm); oGlow = vec4(sqrt(sg * 0.25), wo); }
     return;
   }
 
@@ -145,7 +187,7 @@ void main() {
   }
   if (uWar.z > 0.0 && depth < 40.0 && depth > 1.0) {
     float cell = w.x / 118.0, c = floor(cell), h = hash(vec2(c, 17.0)), wide = 0.3 + 0.19 * h, u = (fract(cell) - 0.5) / wide;
-    float edge = (1.0 - u * u * u * u) * (id == 1u ? 19.0 + 7.0 * h : 7.0) + (noise(vec2(w.x * 0.11, 2.0)) - 0.5) * 3.0;
+    float edge = (1.0 - u * u * u * u) * (id == 1u ? 8.0 + 3.0 * h : 4.5) + (noise(vec2(w.x * 0.11, 2.0)) - 0.5) * 3.0;
     if (hash(vec2(c, 29.0)) < uWar.z * 0.72 && abs(u) < 1.0 && glow.a < 0.02) {
       float hereFlat = 1.0 - smoothstep(3.0, 6.5, abs(ground(w + vec2(7, 0)).y - ground(w - vec2(7, 0)).y));
       float pool = clamp((edge - depth) / 1.6, 0.0, 1.0) * smoothstep(1.0, 2.6, depth) * hereFlat;
@@ -169,8 +211,8 @@ void main() {
   n /= max(1.0, length(n) / 0.94);
   float cover = p.a + wall * (1.0 - p.a); float mine = p.a / cover;
   oAlbedo = vec4(sqrt(mix(wc, col, mine)), cover);
-  oNormal = vec4(mix(wn, n, mine) * 0.5 + 0.5, mix(0.95, rough, mine), metal * mine);
-  oGlow = vec4(sqrt(light * mine * 0.25), mix(wo, ao, mine));
+  oNormal = vec4(mix(wn, n, mine) * 0.5 + 0.5, mix(rough0, rough, mine), mix(sm, metal, mine));
+  oGlow = vec4(sqrt(mix(sg, light, mine) * 0.25), mix(wo, ao, mine));
 }`;
 
 export class Materials {

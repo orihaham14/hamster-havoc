@@ -54,6 +54,12 @@ vec3 polished(vec2 w, vec3 c) {
   float rough = texture(uNormal, vUv).b;
   if (rough >= 0.5 || w.x < 0.0 || w.x > uMap.x || w.y > uMap.y) return c;
   vec4 g = ground(w); float deep = g.y - 1.0;
+  if (g.x < 0.0 && rough < 0.045 && w.y > uLights.z) { // a puddle on the floor behind the edge: it shows what lies past the far end of that floor
+    float line = uLights.z + (w.y - g.x - uLights.z) * (1.0 - uLights.w), d = max(0.0, w.y - line);
+    vec2 n = vec2(noise(vec2(w.x * 0.12, d * 0.9 + uTime.x * 0.8)), noise(vec2(w.x * 0.09 + 9.0, d - uTime.x * 0.7))) - 0.5;
+    vec3 r = at(vec2(w.x + n.x * 2.5, line - 2.0 - d * 2.6 + n.y * 3.0)); if (uRain > 0.0) r += (uSkyLo * 0.6 + 0.12) * rings(vec2(w.x * 1.6, w.y), d * 2.0) * 0.6;
+    return mix(c, r * vec3(0.72, 0.78, 0.84) + mix(uSkyLo, uSkyHi, 0.5) * 0.05, 0.84 * (1.0 - texture(uObjects, vUv).a));
+  }
   if (deep <= 0.0 || deep > 40.0 || g.x < -1.0) return c;
   if (rough < 0.045) { // a puddle: a whole scene squeezed into a little water, broken by drops
     vec2 n = vec2(noise(vec2(w.x * 0.16, deep * 0.5 + uTime.x * 0.8)), noise(vec2(w.x * 0.11 + 9.0, deep * 0.6 - uTime.x * 0.7))) - 0.5;
