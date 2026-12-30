@@ -14,8 +14,6 @@ import { Scenery } from './scenery.js';
 import { Echo } from './echo.js';
 import { WAR } from './war.js';
 
-/** How thick the ground looks. */
-const DEEP = 50;
 /** Most pixels drawn at each quality. */
 const PIXELS = [0, 0.6e6, 1.15e6, 2.4e6];
 export const lin = (h) => [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
@@ -100,13 +98,9 @@ export class Renderer {
     this.sendCanvas(t, cv, 0, 0, true);
   }
 
-  /** Where a spot on the back side of the ground shows up on its front. */
-  behind(x, y) { const [a, b, k] = this.eye; return [a + (x - a) * (1 - k), b + (y - b) * (1 - k)]; }
   /** Before anything is painted: where the camera is, and all lights of this frame. */
   begin(view, dt, cx, cy) {
     const z = view.zoom; const w = view.w / z; const h = view.h / z; this.time += dt; this.dt = dt; this.box = [cx - w / 2, cy - h / 2, w, h]; this.count = 0;
-    // Everything gets smaller towards this spot, a little above the middle, so one sees the top of most floors.
-    this.eye = [cx, cy - h * 0.3, Math.min(0.07, DEEP / w)];
     this.lighting.lights(this, view); this.particles.update(this, dt, view);
   }
   /** `back` and `front` are canvases the size of the screen; `skyAt` places the three far layers as [x, y, w, h] in uv. */
@@ -114,7 +108,7 @@ export class Renderer {
     const { gl, data } = this; const s = view.sim.s; const l = this.look; const T = view.sim.T;
     if (this.dirty) { this.dirty = false; this.mip(); }
     const n = Math.hypot(...l.sun); const c = lin(l.sunCol); const wind = Math.max(-1, Math.min(1, (view.sim.wind || 0) / 10));
-    data.set([...this.box, this.w, this.h, 1 / this.w, 1 / this.h, T.w, T.h, s.water, this.w / this.box[2], this.time % 3600, this.dt, wind, this.quality, l.sun[0] / n, l.sun[1] / n, l.sun[2] / n, l.power, ...c, l.shade, ...lin(l.sky), 0, ...lin(l.ground), 0, this.count, ...this.eye]);
+    data.set([...this.box, this.w, this.h, 1 / this.w, 1 / this.h, T.w, T.h, s.water, this.w / this.box[2], this.time % 3600, this.dt, wind, this.quality, l.sun[0] / n, l.sun[1] / n, l.sun[2] / n, l.power, ...c, l.shade, ...lin(l.sky), 0, ...lin(l.ground), 0, this.count, 0, 0, 0]);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data);
     this.upload('scene', back); this.upload('objects', front);
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
