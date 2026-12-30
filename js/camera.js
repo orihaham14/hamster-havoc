@@ -1,12 +1,11 @@
-// What the camera adds on its own: the close-up setting, and how the picture shakes and rattles.
-// Only for the eye. Nothing here touches the simulation, so each tablet can choose for itself.
+// What the camera adds on its own: the close-up view, and how the picture shakes and rattles.
+// Only for the eye: nothing here touches the simulation. Close-up is a setting of the match (cfg.close), shaking of each tablet.
 import { CARS } from './sim/vehicles/index.js';
 
 const saved = (key, all) => ({
   get() { try { const v = localStorage.getItem(key); return all.includes(v) ? v : all[0]; } catch { return all[0]; } },
   set(v) { try { localStorage.setItem(key, v); } catch { /* storage is optional */ } },
 });
-export const closeUp = saved('hh.close', ['off', 'on']);
 const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches;
 export const SHAKES = calm ? ['gentle', 'full', 'off'] : ['full', 'gentle', 'off'];
 export const shakes = saved('hh.shakes', SHAKES);
