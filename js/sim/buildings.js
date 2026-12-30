@@ -93,10 +93,15 @@ export class Town {
   /** The ground changed inside a circle: look at the buildings there at the end of this tick. */
   shake(x, y, r) { this.at.forEach(([a, b, c, d], i) => { if (x + r > a && x - r < c && y + r > b && y - r < d + 20) this.sim.s.blds[i].chk = 1; }); }
 
+  /** The biggest blasts knock over every wall near them, even where the crater does not reach. */
+  blast(x, y, r) {
+    const { s } = this.sim;
+    this.plans.forEach((P, i) => { const b = s.blds[i]; P.forEach((p, k) => { const dx = Math.max(p.x - x, 0, x - p.x - p.w); const dy = Math.max(p.y - y, 0, y - p.y - p.h); if (b.up[k] && !p.slope && p.h > p.w && dx * dx + dy * dy < r * r) { (b.hit ??= []).push(k); b.chk = 1; } }); });
+  }
   /** Finds panels that can no longer stand, and everything they carried. */
   check(i) {
     const { T, s } = this.sim; const P = this.plans[i]; const b = s.blds[i]; b.chk = 0; let fell = 0;
-    const weak = P.map((p, k) => b.up[k] && (amount(T, p) < this.full[i][k] * p.keep || (p.ground && !firm(T, p))));
+    const weak = P.map((p, k) => b.up[k] && (b.hit?.includes(k) || amount(T, p) < this.full[i][k] * p.keep || (p.ground && !firm(T, p))));
     for (let more = true; more;) {
       more = false;
       P.forEach((p, k) => {
@@ -105,13 +110,15 @@ export class Town {
         s.falls.push({ b: i, p: k, t: 1 + p.lv * 6, x: Math.round(p.x), y: Math.round(p.y), w: Math.round(p.w), h: Math.round(p.h), vy: 0, hit: [] });
       });
     }
+    delete b.hit;
     if (fell) { const [l, , r, d] = this.at[i]; this.sim.emit('collapse', { x: (l + r) / 2, y: d, n: fell }); }
   }
 
   step() {
     const { sim } = this; const { s, T } = sim;
     s.blds.forEach((b, i) => { if (b.chk) this.check(i); });
-    if (!s.falls.length) return;
+    if (!s.falls.length) { if (s.dust) { s.dust--; this.free(); } return; }
+    s.dust = 90;
     for (const f of s.falls) {
       if (f.t > 0) {
         if (--f.t) continue;
@@ -134,7 +141,7 @@ export class Town {
   free() {
     const { sim } = this; const { T } = sim;
     for (const h of sim.alive()) {
-      if (T.fits(h.x, h.y, 10)) continue;
+      if (h.in || T.fits(h.x, h.y, 10)) continue;
       let spot = null; for (let k = 1; k < 26 && !spot; k++) for (const [a, b] of [[0, -1], [-0.7, -0.7], [0.7, -0.7], [-1, 0], [1, 0]]) if (T.fits(h.x + a * k, h.y + b * k, 11)) { spot = [h.x + a * k, h.y + b * k]; break; }
       if (spot) [h.x, h.y] = spot; else sim.crater(h.x, h.y, 14);
     }
@@ -159,7 +166,7 @@ export class Town {
     // Whoever the heap would bury ends up on top of it.
     const lift = (o, r) => { if (T.fits(o.x, o.y, r)) return true; for (let k = 1; k < 90; k++) if (T.fits(o.x, o.y - k, r)) { o.y -= k; return true; } return false; };
     const near = (o) => Math.abs(o.x - x) < wide / 2 + 14 && len(0, o.y - y) < 120;
-    for (const h of sim.alive()) if (near(h) && !lift(h, 11)) sim.crater(h.x, h.y, 15);
+    for (const h of sim.alive()) if (!h.in && near(h) && !lift(h, 11)) sim.crater(h.x, h.y, 15);
     for (const c of s.cars || []) if (near(c) && !lift(c, c.r || 18)) sim.crater(c.x, c.y, (c.r || 18) + 4);
     for (const p of s.props) if (near(p)) lift(p, 10);
     for (const c of s.crates) if (near(c)) lift(c, 9);

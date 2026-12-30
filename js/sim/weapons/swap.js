@@ -9,6 +9,7 @@ function nearest(sim, x, y) {
   return best;
 }
 function land(sim, h, x, y) {
+  if (h.in) sim.eject(h);
   for (let i = 0; i < 16 && !sim.T.fits(x, y, RULES.radius); i++) y--;
   h.x = x; h.y = y; h.vx = h.vy = 0; h.slide = 0; h.ground = false; h.tumble = false; h.soft = true;
 }

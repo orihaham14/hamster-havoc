@@ -4,7 +4,7 @@ import { standing } from '../js/sim/maps.js';
 export function unreached(sim) {
   const s = sim.s; const h = s.hams[0]; const CELL = 14;
   for (const o of s.hams) if (o !== h) o.dead = true;
-  s.active = 0; s.team = h.team; s.props = []; s.crates = []; s.phase = 'play';
+  s.active = 0; s.team = h.team; s.props = []; s.crates = []; s.cars = []; s.phase = 'play';
   for (const g of s.gear) g.on = false;
   const key = (x, y) => `${Math.round(x / CELL)},${Math.round(y / CELL)}`;
   const seen = new Set([key(h.x, h.y)]); const todo = [[h.x, h.y]];

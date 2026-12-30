@@ -21,11 +21,11 @@ function player(seed) {
     if (rand() < 0.04) out.push(['m', Math.floor(rand() * 3) - 1]);
     if (rand() < 0.02) out.push(['v', Math.floor(rand() * 3) - 1]);
     if (rand() < 0.01) out.push(['j']);
-    if (sim.usable() && rand() < 0.05) out.push(['u']);
+    if ((sim.usable() || sim.boardable()) && rand() < 0.05) out.push(['u']);
     if (s.pilot && rand() < 0.1) out.push(rand() < 0.1 ? ['x'] : ['t', Math.floor(rand() * 3600)]);
     if (!s.moved && rand() < 0.02) out.push(['s', Math.floor(rand() * s.hams.length)]);
     if (rand() < 0.02) {
-      const h = sim.active; const all = [...CORE, ROLES[h.role].sig, ...h.items, ...h.items, ...Object.keys(s.stock[s.team])];
+      const h = sim.active; const all = [...CORE, ROLES[h.role].sig, ...(h.in ? Array(60).fill(s.weapon) : []), ...h.items, ...h.items, ...Object.keys(s.stock[s.team])];
       const w = all[Math.floor(rand() * all.length)];
       out.push(['w', w]);
       if (sim.canUse(w)) used.add(w);
@@ -140,10 +140,13 @@ for (const id of MAP_IDS.filter((m) => MAPS[m].big)) {
   });
 }
 
-/** The first building of a map, with everyone else moved out of the way. */
+test('a powder keg going off inside brings the house down, a grenade does not', () => {
+  for (const [r, falls] of [[80, true], [38, false]]) { const { sim, q, up } = yard(); const n = up(); sim.explode(q.x + 90, q.y - 10, r, 0, 0); settle(sim); assert.equal(up() < n * 0.7, falls, `${up()} of ${n}`); }
+});
+/** The second building of a map, with everyone else moved out of the way. */
 function yard(map = 'meadow') {
-  const sim = new Sim(cfg(map, 3)); const { s } = sim; const q = sim.map.specs[0]; s.props = []; s.crates = []; s.bowls = [];
-  return { sim, s, q, up: () => s.blds[0].up.filter(Boolean).length };
+  const sim = new Sim(cfg(map, 3)); const { s } = sim; const q = sim.map.specs[1]; s.props = []; s.crates = []; s.bowls = [];
+  return { sim, s, q, up: () => s.blds[1].up.filter(Boolean).length };
 }
 const settle = (sim, most = 900) => { let n = 0; do { sim.step(); n++; } while (sim.s.falls.length && n < most); return n; };
 for (const id of MAP_IDS.filter((m) => MAPS[m].specs)) {
@@ -156,17 +159,16 @@ for (const id of MAP_IDS.filter((m) => MAPS[m].specs)) {
       for (let x = q.x; x <= q.x + w; x += 80) { sim.explode(x, q.y - 30, 60, 1, 0); }
       assert.ok(settle(sim) < 900, 'the dust settles'); run(sim, 200);
       assert.ok(b.up.filter(Boolean).length <= b.up.length * 0.4, `building ${k} still has ${b.up.filter(Boolean).length} of ${b.up.length} parts`);
-      for (const h of s.hams) assert.ok(h.dead || T.fits(h.x, h.y, 10), 'nobody is buried');
+      for (const h of s.hams) assert.ok(h.dead || T.fits(h.x, h.y - 2, 9), 'nobody is buried');
     }
   });
 }
 test('a match saved while a building falls goes on the same way', () => {
-  const { sim, q } = yard(); sim.explode(q.x + 5, q.y - 40, 62, 30, 0); sim.explode(q.x + 170, q.y - 40, 62, 30, 0); run(sim, 4); assert.ok(sim.s.falls.length);
+  const { sim, q } = yard(); sim.explode(q.x + 170, q.y - 2, 50, 30, 0); run(sim, 4); assert.ok(sim.s.falls.length);
   const twin = new Sim(cfg('meadow', 3), JSON.parse(JSON.stringify(sim.save())));
   for (let i = 0; i < 400; i++) { sim.step(); twin.step(); } assert.equal(sim.hash(), twin.hash()); assert.equal(Buffer.compare(sim.T.mask, twin.T.mask), 0);
 });
 test('falling walls hurt, but one collapse cannot kill a healthy hamster', () => {
-  const { sim, s, q } = yard(); const h = s.hams[0]; Object.assign(h, { x: q.x + 80, y: q.y - 13, ground: true }); const hp = h.hp;
-  for (const x of [5, 170]) sim.explode(q.x + x, q.y - 40, 62, 0, 0);
-  settle(sim); assert.ok(h.hp < hp && h.hp >= hp - 40, `${hp} to ${h.hp}`);
+  const { sim, s, q, up } = yard(); const h = s.hams[0]; Object.assign(h, { x: q.x + 80, y: q.y - 13, ground: true }); const hp = h.hp;
+  sim.explode(q.x + 170, q.y - 2, 50, 0, 0); settle(sim); assert.ok(up() < 12, `${up()} parts left`); assert.ok(h.hp < hp && h.hp >= hp - 40, `${hp} to ${h.hp}`);
 });

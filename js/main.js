@@ -6,6 +6,7 @@ import { MAPS, MAP_IDS, makeMap } from './sim/maps.js';
 import { Terrain } from './sim/terrain.js';
 import { WEAPONS, CORE, ROLES, ROLE_IDS, DEFAULT_TEAM, RULES } from './sim/data.js';
 import { GEAR } from './sim/gear/index.js';
+import { CARS } from './sim/vehicles/index.js';
 import { iconURL, drawHamster, paintTerrain, paintSky, TEAM } from './art.js';
 import { SFX, wake, muted, setMuted } from './sound.js';
 
@@ -175,6 +176,9 @@ function howTo() {
     'You get one attack per turn, then five seconds to hide. Digging does not count as an attack.',
     'Big maps have working parts. Stand on a pipe or a toaster and a button appears to use it, twice per turn.',
     'Fire burns each hamster once per turn. It also burns planks, sets off barrels and makes popcorn foam explode.',
+    'Walk up to a tank, car, boat or helicopter and press the yellow button to climb in. Each turn it gets a full tank of fuel.',
+    'A vehicle takes the damage for the hamster inside, until it blows up. Tanks, boats and helicopters carry a few shots for the whole match. A car hurts by driving into enemies.',
+    'In a helicopter the up and down arrows fly, and dragging aims the gun. Land before the fuel runs out, and never over water.',
     'Drag to steer a Paper Plane while it flies.',
     'Your team also shares a few special weapons. Each has a limited number of uses, and the biggest ones unlock after a few rounds.',
     'The up and down arrows aim higher and lower. Tap for small steps, or hold to go faster.',
@@ -273,7 +277,8 @@ const arrow = (w) => { const n = Math.abs(w) * 5 + 6; return `<svg viewBox="0 0 
 /** Copies the match state into the page, only when something changed. */
 function hud() {
   const { sim, s } = match; const h = sim.active; const mine = match.mine; const sec = Math.max(0, Math.ceil(s.timer / 60));
-  const key = [s.tick >> 4, s.weapon, s.phase, s.active, mine, h.items.length, h.cd, ui.fuse, ui.angle, s.locked, !!s.rope, s.moved, s.pilot, s.rides, !!s.ride, ui.flip, view.target?.x].join();
+  const car = sim.carOf(h); const heli = !!car && !!CARS[car.kind].flies;
+  const key = [s.tick >> 4, h.in, car?.ammo, s.weapon, s.phase, s.active, mine, h.items.length, h.cd, ui.fuse, ui.angle, s.locked, !!s.rope, s.moved, s.pilot, s.rides, !!s.ride, ui.flip, view.target?.x].join();
   if (key === ui.key) return; ui.key = key;
   const clock = $('clock'); const show = s.phase === 'play' || s.phase === 'retreat' ? sec : '–';
   if (clock.textContent !== String(show)) { clock.textContent = show; if (mine && s.phase === 'play' && sec <= 5) SFX.clock(); }
@@ -288,22 +293,24 @@ function hud() {
   $('pads').classList.toggle('off', !mine);
   const W = WEAPONS[s.weapon]; const btn = $('p-weapon');
   if (btn.dataset.w !== s.weapon) { btn.dataset.w = s.weapon; btn.firstElementChild.src = iconURL(s.weapon); }
-  btn.lastElementChild.textContent = s.weapon === 'shovel' ? `${W.name} (${s.digs})` : s.weapon === 'pea' && s.locked ? 'One more shot' : W.name;
+  btn.lastElementChild.textContent = s.weapon === 'shovel' ? `${W.name} (${s.digs})` : s.weapon === 'pea' && s.locked ? 'One more shot' : car ? `${W.name} (${car.ammo})` : W.name;
   const aims = mine && s.phase === 'play' && !s.pilot && (W.kind === 'throw' || W.kind === 'aim') && sim.canUse(s.weapon);
-  document.querySelector('.reel').hidden = !(s.rope || s.ride || aims);
-  $('p-up').ariaLabel = s.rope ? 'Climb the rope' : s.ride ? 'Fly up' : 'Aim higher'; $('p-down').ariaLabel = s.rope ? 'Slide down the rope' : s.ride ? 'Fly down' : 'Aim lower';
-  $('p-jump').textContent = s.rope || s.ride ? 'Let go' : 'Jump';
+  document.querySelector('.reel').hidden = !(s.rope || s.ride || aims || (heli && mine));
+  $('p-up').ariaLabel = s.rope ? 'Climb the rope' : s.ride || heli ? 'Fly up' : 'Aim higher'; $('p-down').ariaLabel = s.rope ? 'Slide down the rope' : s.ride || heli ? 'Fly down' : 'Aim lower';
+  $('p-jump').textContent = s.rope || s.ride ? 'Let go' : car ? 'Get out' : 'Jump';
   const x = $('p-extra'); const fuse = W.fuse; const plank = s.weapon === 'plank'; x.hidden = !(fuse || plank || W.flip) || s.phase !== 'play'; x.textContent = fuse ? `${ui.fuse} sec` : plank ? 'Rotate' : ui.flip ? '← Left' : 'Right →';
   const f = $('p-fire'); f.textContent = s.pilot || s.ride ? WEAPONS[s.ride?.w || s.weapon].trigger || 'Fire' : W.button || { target: 'Drop', use: 'Use' }[W.kind] || 'Fire';
   f.disabled = !s.pilot && !(s.ride && WEAPONS[s.ride.w].pop) && (!sim.canUse(s.weapon) || (W.kind === 'target' && !view.target));
-  const g = mine && sim.usable(); const u = $('p-use'); u.hidden = !g; if (g) u.textContent = GEAR[g.kind].label;
+  const g = mine && sim.usable(); const to = mine && !g && sim.boardable(); const u = $('p-use'); u.hidden = !g && !to; if (g) u.textContent = GEAR[g.kind].label; else if (to) u.textContent = CARS[to.kind].get;
   if (!$('arsenal').hidden && ui.arsenalFor !== arsenalKey()) arsenal(true);
 }
-const arsenalKey = () => { const s = match.s; const h = match.sim.active; return [s.active, h.items.join(), h.cd, s.acted, s.weapon, JSON.stringify(s.stock[s.team])].join(); };
+const arsenalKey = () => { const s = match.s; const h = match.sim.active; return [s.active, h.in, h.items.join(), h.cd, s.acted, s.weapon, JSON.stringify(s.stock[s.team])].join(); };
 function arsenal(open) {
   const a = $('arsenal'); a.hidden = !open || !match.mine; if (a.hidden) return;
   ui.arsenalFor = arsenalKey();
-  const { sim, s } = match; const h = sim.active; const sig = ROLES[h.role].sig; const tip = el('p', { textContent: WEAPONS[s.weapon].text });
+  const { sim, s } = match; const h = sim.active;
+  if (h.in) { a.replaceChildren(el('p', { className: 'tip', textContent: `${WEAPONS[s.weapon].text} Get out to use your own weapons.` })); return; }
+  const sig = ROLES[h.role].sig; const tip = el('p', { textContent: WEAPONS[s.weapon].text });
   const group = (title, list) => { const g = el('div'); for (const [w, off, note] of list) { const b = el('button', { className: s.weapon === w ? 'on' : '', disabled: off }, el('img', { src: iconURL(w), alt: '' }), note || WEAPONS[w].name); b.onclick = () => { match.input('w', w); view.target = null; SFX.tap(); if (s.weapon === w) arsenal(false); else tip.textContent = WEAPONS[w].text; }; g.append(b); } return [el('h4', { textContent: title }), g]; };
   const wait = h.cd > 0 && !sim.has(h, sig); const special = [[sig, wait, wait ? `Ready in ${h.cd} turn${h.cd > 1 ? 's' : ''}` : '']]; if (h.role === 'engineer') special.push(['plank', s.planks < 1, 'Free plank']);
   const left = s.stock[h.team];
@@ -431,7 +438,8 @@ function frame(now) {
   } else if (grip?.mode === 'steer' && !s.pilot) { grip = { mode: 'spent' }; ui.steer = -9; }
   if (match.mine && s.phase === 'play') {
     if (ui.charge) { ui.power = Math.min(100, ui.power + dt * 85); }
-    if ((held.up || held.down) && !s.rope && !s.ride) {
+    const flying = CARS[match.sim.carOf(ham())?.kind]?.flies;
+    if ((held.up || held.down) && !s.rope && !s.ride && !flying) {
       // Starts slowly for small corrections, then speeds up. Never tips over backwards.
       ui.lift = Math.min(1, (ui.lift || 0) + dt * 1.3);
       const right = ham().face > 0; const e = right ? ui.aim : 1800 - ui.aim; const up = ((e + 5400) % 3600) - 1800;
