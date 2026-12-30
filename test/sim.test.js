@@ -172,3 +172,13 @@ test('falling walls hurt, but one collapse cannot kill a healthy hamster', () =>
   const { sim, s, q, up } = yard(); const h = s.hams[0]; Object.assign(h, { x: q.x + 80, y: q.y - 13, ground: true }); const hp = h.hp;
   sim.explode(q.x + 170, q.y - 2, 50, 0, 0); settle(sim); assert.ok(up() < 12, `${up()} parts left`); assert.ok(h.hp < hp && h.hp >= hp - 40, `${hp} to ${h.hp}`);
 });
+test('a piece of the map that is shot loose falls, hurts who is under it and leaves rubble', () => {
+  const sim = new Sim(cfg('toadstool', 1)); const { s, T } = sim; const x = 2020; assert.equal(T.at(x, 900), 4, 'a mushroom stem');
+  const h = s.hams[0]; s.props = []; s.cars = [];
+  sim.explode(x, 1040, 50, 0, 0); run(sim, 200); assert.ok(T.solid(x, 900), 'the upper part hangs on the cap');
+  let y = 1115; while (!T.solid(x, y)) y++; Object.assign(h, { x, y: y - 13, vx: 0, vy: 0, ground: true, tumble: false }); const hp = h.hp;
+  sim.explode(x, 760, 50, 0, 0); sim.step(); assert.equal(s.loose.length, 1); assert.ok(!T.solid(x, 900));
+  const twin = new Sim(cfg('toadstool', 1), JSON.parse(JSON.stringify(sim.save())));
+  for (let i = 0; i < 300; i++) { sim.step(); twin.step(); }
+  assert.equal(s.loose.length, 0); assert.ok(h.hp < hp && h.hp > 0, `${hp} to ${h.hp}`); assert.ok(T.fits(h.x, h.y - 2, 9)); assert.equal(sim.hash(), twin.hash()); assert.equal(Buffer.compare(T.mask, twin.T.mask), 0);
+});

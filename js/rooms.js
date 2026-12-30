@@ -1,5 +1,6 @@
 // Paints what is behind the walls of buildings (wallpaper, windows, furniture), and the pieces in the air when one collapses.
 // Only looks: the walls and floors themselves are ground cells, see js/sim/buildings.js.
+import { eachRun } from './sim/loose.js';
 import { MASONRY } from './sim/terrain.js';
 
 const K = 1.5; // canvas pixels per world unit
@@ -66,6 +67,13 @@ const LOOK = { 23: ['#a4614a', '#c08a70', '#6f3f30'], 24: ['#9a958a', '#bbb6aa',
 /** Pieces of buildings on their way down, each cracked in a few parts that turn as they fall. */
 export function paintFalling(c, view) {
   const { s, town } = view.sim;
+  // Loose pieces of the map keep their own picture until they hit something. In the finished look they are toned down to match the ground.
+  if (!s.loose.length && view.pieces.size) view.pieces.clear();
+  for (const f of s.loose) {
+    const cv = view.pieces.get(f.id); const x = f.x + f.w / 2; c.save(); c.translate(x, f.y + f.h / 2 + f.d); c.rotate(Math.min(0.12, f.d * 0.0007) * (f.id % 2 ? 1 : -1));
+    if (cv) { if (view.R) c.filter = 'saturate(.45) brightness(.72)'; c.drawImage(cv, -f.w / 2 - 4, -f.h / 2 - 4); } else { c.fillStyle = '#7b7064'; c.translate(-x, -f.y - f.h / 2); eachRun(f.runs, (a, b, w, h) => c.fillRect(a, b, w, h)); }
+    c.restore();
+  }
   for (const f of s.falls) {
     if (f.t > 0) continue;
     const p = town.plans[f.b][f.p]; const v = p.slope ? 25 : p.ramp ? 27 : p.draw[0]?.[4] || 24; const [a, b, d] = LOOK[v]; const turn = Math.min(0.5, f.vy * 0.045);
