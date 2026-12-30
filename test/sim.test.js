@@ -117,7 +117,7 @@ test('fire hurts once per turn and goes out', () => {
 function duel(item, far) { const q = lab(item); const foe = q.s.hams.find((o) => o.team !== q.h.team); foe.x = q.h.x + far; Object.assign(foe, { hp: 100, max: 100, role: 'gunner' }); return { ...q, foe }; }
 const lost = (item, far, a = 0, n = 200) => { const { sim, foe } = duel(item, far); sim.step([['f', a, 100, 3, 0, 0]]); run(sim, n); return 100 - foe.hp; };
 test('a shotgun is strong up close and weak from afar, a flamethrower does not reach far', () => {
-  const near = lost('shotgun', 50); const far = lost('shotgun', 240); assert.ok(near > 45 && near <= 63, `${near}`); assert.ok(far > 0 && far < 30, `${far}`);
+  const near = lost('shotgun', 50); const far = lost('shotgun', 240); assert.ok(near > 38 && near <= 54, `${near}`); assert.ok(far > 0 && far < 30, `${far}`);
   assert.ok(lost('flamer', 70) > 35); assert.equal(lost('flamer', 260), 0);
 });
 test('an anti-tank bullet goes through a wall, and a revolver bullet does not', () => {

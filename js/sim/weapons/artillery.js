@@ -10,7 +10,7 @@ const LEAN = 3.4;
 const DROP = 6;
 
 export default {
-  name: 'Artillery Barrage', kind: 'target', stock: 1, after: 3, dmg: 25, r: 38, hideFuse: 1, button: 'Fire!',
+  name: 'Artillery Barrage', kind: 'target', stock: 1, after: 3, dmg: 22, r: 38, hideFuse: 1, button: 'Fire!',
   text: 'A red flare marks the spot, and the big guns behind your lines pound the whole area with nine shells.',
   fire(sim, h, { tx, ty, spend, act }) {
     // The shells come in from the side of whoever called them.

@@ -5,7 +5,7 @@ const PELLETS = 9;
 const FAN = 18; // tenths of a degree between pellets
 
 export default {
-  name: 'Trench Shotgun', kind: 'aim', dmg: 7, reach: 230, loot: 5,
+  name: 'Trench Shotgun', kind: 'aim', dmg: 6, reach: 230, loot: 5,
   text: 'Nine pellets in a cone. Deadly up close and weak from far away. Throws whoever it hits backwards.',
   fire(sim, h, { a, dx, dy, spend, act }) {
     const got = new Map();

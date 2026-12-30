@@ -6,7 +6,7 @@ const DRAG = 0.95;
 
 export default {
   name: 'Flamethrower', kind: 'aim', dmg: 3, reach: 165, loot: 4, every: 3, hideFuse: 1, muzzle: 22, button: 'Burn',
-  text: 'A jet of fire that reaches a short way, burns everyone in it and leaves the ground alight for two turns.',
+  text: 'A jet of fire that reaches a short way, burns everyone in it and leaves the ground alight for two turns. Never aim it at a wall right in front of you.',
   fire(sim, h, { a, spend, act }) { sim.s.burst = { n: 16, a, by: h.id, w: 'flamer' }; spend(); act(); sim.emit('jet', { x: h.x, y: h.y }); },
   /** One of the sixteen puffs of burning oil. */
   spray(sim, h, b, calm) {

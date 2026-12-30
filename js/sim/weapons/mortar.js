@@ -3,7 +3,7 @@ import { shell } from './lib.js';
 import { steel, bomb, box, line, INK } from './paint.js';
 
 export default {
-  name: 'Trench Mortar', kind: 'throw', dmg: 24, r: 34, speed: 14, wind: 1, loot: 5, every: 16,
+  name: 'Trench Mortar', kind: 'throw', dmg: 20, r: 34, speed: 14, wind: 1, loot: 5, every: 16,
   text: 'Three bombs, one after the other, that land close together. Aim high to drop them behind walls and into trenches.',
   fire(sim, h, { a, p, spend, act }) { sim.s.burst = { n: 3, a, p, x: h.x, y: h.y, by: h.id, w: 'mortar' }; spend(); act(); },
   spray(sim, h, b, calm) {
