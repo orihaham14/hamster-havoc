@@ -4,21 +4,42 @@ import { GEAR } from './sim/gear/index.js';
 import { dsin, dcos } from './sim/core.js';
 import { TEAM, ICON, THEMES, drawHamster, paintTerrain, plankPaint, paintSky, Land, ell, box, poly } from './art.js';
 import { SFX } from './sound.js';
+import { Renderer } from './gfx/renderer.js';
 
 const INK = '#2b1a14';
 const FONT = '"Lilita One", "Arial Rounded MT Bold", system-ui, sans-serif';
 const rand = (a, b) => a + Math.random() * (b - a);
 
+/** 'auto', 'high', 'medium', 'low' or 'classic' (the flat drawing, also used where WebGL2 is missing). */
+export const GRAPHICS = ['auto', 'high', 'medium', 'low', 'classic'];
+const LEVEL = { auto: 3, high: 3, medium: 2, low: 1 };
+const setting = { get() { try { const v = localStorage.getItem('hh.graphics'); return GRAPHICS.includes(v) ? v : 'auto'; } catch { return 'auto'; } }, set(v) { try { localStorage.setItem('hh.graphics', v); } catch { /* storage is optional */ } }, slow() { try { return Number(localStorage.getItem('hh.level')) || 3; } catch { return 3; } }, setSlow(v) { try { localStorage.setItem('hh.level', v); } catch { /* same */ } } };
+export const graphics = setting.get;
+let engine; // the one Renderer, made when the first match starts; null when this device cannot
+const sheet = () => { const cv = document.createElement('canvas'); return { cv, c: cv.getContext('2d') }; };
+
 /** Draws a match. Reads the simulation, never changes it. */
 export class View {
   constructor(canvas, sim) {
-    this.cv = canvas; this.c = canvas.getContext('2d', { alpha: false });
+    // The visible canvas takes the fingers. It holds the whole picture in classic drawing, and only text and guides above the WebGL one.
+    this.cv = canvas; this.top = this.c = canvas.getContext('2d');
+    this.glcv = document.getElementById('world'); this.back = sheet(); this.front = sheet(); this.slow = 0; this.frames = 0;
     this.cam = { x: sim.active.x, y: sim.active.y - 60, z: 1 };
     this.user = 1; this.manual = 0; this.shake = 0; this.time = 0;
     this.parts = []; this.floats = []; this.shown = new Map(); this.target = null;
     this.setSim(sim);
+    this.setGraphics(graphics());
+  }
+  /** Changes how the world is drawn, at any time. */
+  setGraphics(v) {
+    setting.set(v); if (v !== 'classic' && engine === undefined) engine = Renderer.make(this.glcv);
+    this.R = v !== 'classic' && engine && !engine.lost ? engine : null; this.auto = v === 'auto'; this.slow = this.frames = 0;
+    this.glcv.hidden = !this.R;
+    if (this.R) { this.R.quality = this.auto ? setting.slow() : LEVEL[v]; this.fill(); }
     this.resize();
   }
+  /** Hands the match's map to the renderer. */
+  fill() { const { sim } = this; const { map, seed } = sim.cfg; this.R.setMap({ id: map, map: this.map, colors: THEMES[this.theme], sim, fresh: makeMap(map, seed), land: this.land, sky: this.sky }); }
 
   setSim(sim) {
     this.sim = sim;
@@ -28,6 +49,7 @@ export class View {
     for (const op of sim.s.ops) this.land.op(op, sim.T);
     this.mini = null; this.miniAt = 0;
     this.sky = paintSky(this.theme, 1280, 720);
+    if (this.R) this.fill();
   }
 
   resize() {
@@ -38,6 +60,17 @@ export class View {
     this.base = Math.max(h / 680, w / 1150);
     // Zooming all the way out always shows the whole map.
     this.least = Math.min(0.42, w / (this.sim.T.w + 200) / this.base);
+    this.gd = d; this.bd = d;
+    if (this.R) { this.gd = this.R.resize(w, h, d); this.bd = Math.min(this.gd, 1.25); for (const [q, k] of [[this.front, this.gd], [this.back, this.bd]]) { q.cv.width = Math.round(w * k); q.cv.height = Math.round(h * k); } }
+  }
+  /** Lowers the quality when the tablet cannot keep up. */
+  pace(dt) {
+    if (!this.auto || document.hidden || dt > 0.09) return;
+    if (++this.frames < 90) return; // the first frames load things
+    this.slow += dt; if (this.frames < 210) return;
+    const mean = this.slow / (this.frames - 89); this.frames = 60; this.slow = 0;
+    if (mean < 1 / 42) return;
+    if (this.R.quality > 1) { this.R.quality--; setting.setSlow(this.R.quality); this.resize(); }
   }
   get zoom() { return this.base * this.user; }
   toWorld(px, py) { return [(px - this.w / 2) / this.zoom + this.cam.x, (py - this.h / 2) / this.zoom + this.cam.y]; }
@@ -50,25 +83,27 @@ export class View {
     const [a, b] = this.toWorld(px, py); this.cam.x += x - a; this.cam.y += y - b; this.manual = 1;
   }
 
-  puff(n, x, y, o) { for (let i = 0; i < n && this.parts.length < 420; i++) { const a = Math.random() * 6.3; const v = rand(o.v[0], o.v[1]); this.parts.push({ x: x + rand(-3, 3), y: y + rand(-3, 3), vx: Math.cos(a) * v, vy: Math.sin(a) * v - (o.up || 0), g: o.g || 0, r: rand(o.r[0], o.r[1]), life: 1, k: 1 / rand(o.t[0], o.t[1]), col: o.col[Math.floor(Math.random() * o.col.length)], grow: o.grow || 0 }); } }
+  puff(n, x, y, o) { if (this.R) { this.R.particles.puff(n, x, y, o); return; } for (let i = 0; i < n && this.parts.length < 420; i++) { const a = Math.random() * 6.3; const v = rand(o.v[0], o.v[1]); this.parts.push({ x: x + rand(-3, 3), y: y + rand(-3, 3), vx: Math.cos(a) * v, vy: Math.sin(a) * v - (o.up || 0), g: o.g || 0, r: rand(o.r[0], o.r[1]), life: 1, k: 1 / rand(o.t[0], o.t[1]), col: o.col[Math.floor(Math.random() * o.col.length)], grow: o.grow || 0 }); } }
   say(x, y, text, col, size = 20) { this.floats.push({ x, y, text, col, size, life: 1 }); }
 
   events(list) {
     const soil = THEMES[this.theme].soil.concat(THEMES[this.theme].top);
     for (const e of list) {
       if (SFX[e.t]) SFX[e.t](e);
+      if (this.R) this.R.particles.event(e, this);
       switch (e.t) {
-        case 'carve': this.land.carve(e.x, e.y, e.r); this.mini = null; this.puff(Math.min(16, e.r / 3), e.x, e.y, { v: [1, 4], up: 2, g: 0.18, r: [2, 5], t: [30, 60], col: soil }); break;
-        case 'plank': this.land.plank(e.x, e.y, e.ang); this.mini = null; break;
-        case 'coat': this.land.coat(this.sim.T, e.x, e.y, e.r, e.v); this.mini = null; break;
+        case 'carve': this.land.carve(e.x, e.y, e.r); this.R?.changed(e.x, e.y, e.r, true); this.mini = null; this.puff(Math.min(16, e.r / 3), e.x, e.y, { v: [1, 4], up: 2, g: 0.18, r: [2, 5], t: [30, 60], col: soil }); break;
+        case 'plank': this.land.plank(e.x, e.y, e.ang); this.R?.changed(e.x, e.y, 60); this.mini = null; break;
+        case 'coat': this.land.coat(this.sim.T, e.x, e.y, e.r, e.v); this.R?.changed(e.x, e.y, e.r + 2); this.mini = null; break;
         case 'boing': this.puff(6, e.x, e.y + 10, { v: [0.6, 2], r: [2, 4], t: [12, 24], col: ['#fff', '#ffd0e4'] }); break;
         case 'fx': this.puff(e.n || 10, e.x, e.y, { v: e.v || [0.5, 2.5], up: e.up ?? 1, g: e.g || 0, r: e.r || [2, 6], t: e.life || [20, 44], col: e.col || ['#fff'], grow: e.grow || 0 }); if (e.shake) this.shake = Math.min(18, this.shake + e.shake); if (e.say) this.say(e.x, e.y - 40, e.say, '#ffd23f'); break;
-        case 'foam': this.land.foam(e.x, e.y, e.r, e.holes); this.mini = null; this.puff(4, e.x, e.y, { v: [1, 2.6], up: 1.5, g: 0.12, r: [2, 5], t: [20, 40], col: ['#fff', '#fff3cf', '#ffd76a'] }); break;
+        case 'foam': this.land.foam(e.x, e.y, e.r, e.holes); this.R?.changed(e.x, e.y, e.r + 2); this.mini = null; this.puff(4, e.x, e.y, { v: [1, 2.6], up: 1.5, g: 0.12, r: [2, 5], t: [20, 40], col: ['#fff', '#fff3cf', '#ffd76a'] }); break;
         case 'ignite': this.puff(16, e.x, e.y, { v: [0.6, 2.6], up: 1.6, r: [4, 9], t: [20, 44], col: ['#ffd23f', '#ff8a2a', '#ff5d3b'], grow: -0.1 }); break;
         case 'burn': this.puff(8, e.x, e.y, { v: [0.4, 1.6], up: 1.4, r: [3, 6], t: [20, 40], col: ['#ff8a2a', '#ffd23f', 'rgba(90,74,70,.6)'] }); break;
         case 'toast': this.puff(12, e.x, e.y, { v: [0.6, 2.4], up: 1.6, r: [3, 7], t: [20, 40], col: ['#fff', '#d9a35c'] }); break;
         case 'boom':
           this.shake = Math.min(18, this.shake + e.r * 0.16);
+          if (this.R) break; // particles.js draws its own explosion
           this.parts.push({ x: e.x, y: e.y, vx: 0, vy: 0, g: 0, r: e.r * 1.15, life: 1, k: 1 / 9, col: '#fffbe0', grow: 0.5 }, { x: e.x, y: e.y, vx: 0, vy: 0, g: 0, r: e.r * 0.5, life: 1, k: 1 / 20, col: 'ring', grow: e.r * 0.06 });
           this.puff(e.r / 4, e.x, e.y, { v: [0.5, 3], up: 0.6, r: [e.r * 0.16, e.r * 0.34], t: [18, 34], col: ['#ffd23f', '#ff8a2a', '#ff5d3b'], grow: -0.1 });
           this.puff(e.r / 6, e.x, e.y, { v: [0.3, 1.4], up: 1, r: [e.r * 0.16, e.r * 0.3], t: [40, 75], col: ['rgba(90,74,70,.55)', 'rgba(140,122,114,.5)'], grow: 0.2 }); break;
@@ -78,8 +113,8 @@ export class View {
         case 'grab': this.puff(12, e.x, e.y, { v: [1, 3], r: [2, 4], t: [16, 30], col: ['#ffd23f', '#fff'] }); break;
         case 'die': this.say(e.x, e.y - 50, e.drowned ? 'Splash!' : 'Bye bye!', '#fff', 22); this.puff(18, e.x, e.y, { v: [0.5, 2.5], up: 1.5, r: [4, 9], t: [30, 60], col: ['#fff', '#ffe9c4'] }); break;
         case 'splash': this.puff(12, e.x, this.sim.s.water, { v: [1, 3], up: 3, g: 0.2, r: [2, 5], t: [24, 44], col: ['#fff', THEMES[this.theme].water] }); break;
-        case 'shot': this.parts.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, vx: 0, vy: 0, g: 0, r: 3, life: 1, k: 1 / 8, col: 'line', grow: 0 }); this.puff(4, e.x2, e.y2, { v: [1, 2.4], r: [1.5, 3], t: [10, 22], col: ['#fff3b0', '#7ed957'] }); break;
-        case 'cloud': case 'shield': this.parts.push({ x: e.x, y: e.y, vx: 0, vy: 0, g: 0, r: e.r, life: 1, k: 1 / 45, col: e.t === 'cloud' ? '#7df0a5' : '#6fc0ff', grow: 0, soft: 1 }); break;
+        case 'shot': if (this.R) break; this.parts.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, vx: 0, vy: 0, g: 0, r: 3, life: 1, k: 1 / 8, col: 'line', grow: 0 }); this.puff(4, e.x2, e.y2, { v: [1, 2.4], r: [1.5, 3], t: [10, 22], col: ['#fff3b0', '#7ed957'] }); break;
+        case 'cloud': case 'shield': if (this.R) break; this.parts.push({ x: e.x, y: e.y, vx: 0, vy: 0, g: 0, r: e.r, life: 1, k: 1 / 45, col: e.t === 'cloud' ? '#7df0a5' : '#6fc0ff', grow: 0, soft: 1 }); break;
         case 'tube': for (const [x, y] of [[e.x, e.y], [e.x2, e.y2]]) this.puff(14, x, y, { v: [1, 3], r: [3, 6], t: [18, 34], col: ['#ffd23f', '#fff', '#9be8ff'] }); break;
         case 'turn': case 'pick': this.manual = 0; this.target = null; break;
         case 'throw': case 'whistle': case 'tube': case 'toast': this.manual = 0; this.target = null; break;
@@ -97,7 +132,7 @@ export class View {
   }
 
   draw(dt, ui) {
-    const { c, sim } = this; const s = sim.s; const f = Math.min(3, dt * 60); this.time += dt;
+    const { sim } = this; const s = sim.s; const f = Math.min(3, dt * 60); this.time += dt;
     if (!this.manual) { const [x, y] = this.focus(); const k = 1 - Math.pow(0.9, f); this.cam.x += (x - this.cam.x) * k; this.cam.y += (y - this.cam.y) * k; }
     const z = this.zoom; const hw = this.w / 2 / z; const hh = this.h / 2 / z; const T = sim.T;
     const lim = (v, a, b) => (a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v)));
@@ -105,36 +140,61 @@ export class View {
     this.shake *= Math.pow(0.86, f); if (this.shake < 0.3) this.shake = 0;
     const cx = this.cam.x + rand(-1, 1) * this.shake; const cy = this.cam.y + rand(-1, 1) * this.shake;
 
-    c.setTransform(this.d, 0, 0, this.d, 0, 0);
     const cover = Math.max(this.w / 1280, this.h / 720);
-    this.sky.forEach((img, i) => {
+    const far = this.sky.map((img, i) => {
       const k = cover * (1 + i * 0.12); const w = 1280 * k; const h = 720 * k;
-      const px = (this.w - w) * Math.min(1, Math.max(0, cx / T.w)); const py = (this.h - h) * Math.min(1, Math.max(0, cy / T.h));
-      c.drawImage(img, px, py, w, h);
+      return [(this.w - w) * Math.min(1, Math.max(0, cx / T.w)), (this.h - h) * Math.min(1, Math.max(0, cy / T.h)), w, h];
     });
-    c.translate(this.w / 2, this.h / 2); c.scale(z, z); c.translate(-cx, -cy);
+    /** Starts painting on a canvas, in world units. */
+    const on = (q, d, clear) => { this.c = q; q.setTransform(1, 0, 0, 1, 0, 0); q.globalAlpha = 1; if (clear) q.clearRect(0, 0, q.canvas.width, q.canvas.height); const k = d * z; q.setTransform(k, 0, 0, k, d * (this.w / 2 - cx * z), d * (this.h / 2 - cy * z)); return q; };
+    const { R } = this;
+    if (R?.lost) { this.R = null; this.glcv.hidden = true; this.resize(); return this.draw(0, ui); }
+    if (R) {
+      this.pace(dt); R.begin(this, dt, cx, cy);
+      this.map.back?.(on(this.back.c, this.bd, true), this);
+      const q = on(this.front.c, this.gd, true); on(this.top, this.d, true); this.c = q;
+      this.things(q, cx, cy, hw, hh); this.actors(q);
+      this.c = this.top; this.guides(this.top, ui); this.notes(this.top, f);
+      R.draw(this, this.back.cv, this.front.cv, far.map(([x, y, w, h]) => [x / this.w, 1 - (y + h) / this.h, w / this.w, h / this.h]));
+      return;
+    }
+    const c = on(this.top, this.d, true); c.save(); c.setTransform(this.d, 0, 0, this.d, 0, 0);
+    this.sky.forEach((img, i) => c.drawImage(img, ...far[i])); c.restore();
     this.waves(c, s.water - 6, 0.5, cx, hw);
     this.map.back?.(c, this);
     this.land.draw(c, cx - hw, cy - hh, cx + hw, cy + hh);
+    this.things(c, cx, cy, hw, hh); this.guides(c, ui); this.actors(c);
+    for (const q of s.flames) this.flame(q);
+    this.particles(c, f);
+    this.waves(c, s.water, 0.78, cx, hw);
+    this.notes(c, f);
+  }
+  /** Working parts, bowls, props and crates. */
+  things(c, cx, cy, hw, hh) {
+    const s = this.sim.s;
     for (const g of s.gear) if (Math.abs(g.x - cx) < hw + 80 && Math.abs(g.y - cy) < hh + 80) this.gear(g);
-
     for (const b of s.bowls) this.bowl(b);
     for (const p of s.props) this.prop(p);
     for (const q of s.crates) this.crate(q);
-    this.guides(c, ui);
+  }
+  /** Hamsters, the rope and everything in the air. */
+  actors(c) {
+    const { sim } = this; const s = sim.s;
     if (s.rope) { const h = sim.active; poly(c, [[s.rope.x, s.rope.y], [h.x, h.y - 6]], null, INK, 5, false); poly(c, [[s.rope.x, s.rope.y], [h.x, h.y - 6]], null, '#5fa845', 2.6, false); ell(c, s.rope.x, s.rope.y, 5, 5, '#8fdc62'); }
     for (const h of s.hams) if (!h.dead) this.ham(h);
     this.map.front?.(c, this);
     for (const p of s.shotsFlying) this.flying(p);
-    for (const q of s.flames) this.flame(q);
-    this.particles(c, f);
-    this.waves(c, s.water, 0.78, cx, hw);
-    for (const h of s.hams) if (!h.dead) this.label(h);
-    for (const t of this.floats) { t.life -= 0.013 * f; t.y -= 0.6 * f; c.globalAlpha = Math.min(1, t.life * 2.4); this.text(t.text, t.x, t.y, t.size, t.col); }
+  }
+  /** Health bars and floating words. */
+  notes(c, f) {
+    for (const h of this.sim.s.hams) if (!h.dead) this.label(h);
+    for (const t of this.floats) { t.life -= 0.013 * f; t.y -= 0.6 * f; c.globalAlpha = Math.max(0, Math.min(1, t.life * 2.4)); this.text(t.text, t.x, t.y, t.size, t.col); }
     c.globalAlpha = 1; this.floats = this.floats.filter((t) => t.life > 0);
   }
 
-  text(t, x, y, size, col) { const c = this.c; c.font = `${size}px ${FONT}`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = size * 0.26; c.strokeStyle = INK; c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); }
+  text(t, x, y, size, col) {
+    let c = this.c; if (c === this.front.c) { const m = c.getTransform(); const k = this.d / this.gd; c = this.top; c.save(); c.setTransform(m.a * k, m.b * k, m.c * k, m.d * k, m.e * k, m.f * k); this.c = c; this.text(t, x, y, size, col); this.c = this.front.c; c.restore(); return; }
+    c.font = `${size}px ${FONT}`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = size * 0.26; c.strokeStyle = INK; c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); }
 
   waves(c, y, alpha, cx, hw) {
     const t = this.time; c.globalAlpha = alpha; c.fillStyle = THEMES[this.theme].water; c.beginPath(); const a = cx - hw - 20; const b = cx + hw + 20; c.moveTo(a, y + 900);
