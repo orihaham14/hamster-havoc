@@ -62,6 +62,11 @@ graphics chip, one pass per file: `materials` (surfaces and layers), `lighting` 
 and `war.js` (per map: sky, mud, puddles, damage). None of it is solid. Settings per map are also in `looks.js`,
 `lamps.js`, `matmap.js`, `liquids.js`, `weather.js` and `grades.js`. A new map needs a line in each, or it borrows the garden's.
 
+Depth is drawn, never simulated: the match stays flat. `R.eye` is a spot a little above the middle of the picture, and all depth runs towards it.
+`materials` paints the sides of the ground that run back to it (`flank`), the backdrop is drawn a little smaller behind them (`R.behind` gives the place of a spot there),
+and ruins and skylines slide past more slowly. The front edge of the ground is still exactly where hamsters stand and shots hit.
+`DEEP` and `eye` in `renderer.js` set how strong it is. Fine detail (boards, nails, roots, chipped paint, grass) is made in `materials`, at medium and high only.
+
 The menu's Graphics button picks high, medium, low or classic. Auto starts high and steps down when frames come too slowly.
 Classic is the plain canvas drawing, also used where WebGL2 is missing.
 

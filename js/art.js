@@ -42,28 +42,54 @@ const HAT = {
   guard(c) { c.beginPath(); c.ellipse(0, -15, 12.5, 12, 0, Math.PI, 0); c.closePath(); c.fillStyle = '#b8c4cc'; c.fill(); c.strokeStyle = INK; c.lineWidth = 1.4; c.stroke(); poly(c, [[-2, -26], [-9, -33], [2, -31], [4, -26]], '#ff4b55'); box(c, -13, -16.5, 26, 3.6, 1.5, '#8d99a3'); },
 };
 
+/** Shades an oval like a ball: light from the upper side `sun` (-1 left, 1 right), dark at the lower far side. The outline stays. */
+function ball(c, x, y, rx, ry, sun, k = 1) {
+  c.save(); c.translate(x, y); c.scale(rx, ry); const g = c.createRadialGradient(sun * 0.36, -0.46, 0.05, sun * 0.1, -0.12, 1.12);
+  g.addColorStop(0, `rgba(255,248,226,${0.5 * k})`); g.addColorStop(0.32, `rgba(255,240,214,${0.12 * k})`); g.addColorStop(0.5, 'rgba(90,40,20,0)'); g.addColorStop(0.8, `rgba(86,36,22,${0.24 * k})`); g.addColorStop(1, `rgba(58,22,18,${0.58 * k})`);
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, 0.97, 0, 7); c.fill(); c.restore();
+}
+/** Dents, scratches, netting and mud on helmets. */
+function wear(c, role) {
+  if (role === 'gunner') { c.save(); c.beginPath(); c.ellipse(0, -16, 11, 8, 0, Math.PI, 0); c.clip(); c.beginPath(); for (let i = -16; i < 17; i += 3.4) { c.moveTo(i - 5, -16); c.lineTo(i + 5, -26); c.moveTo(i + 5, -16); c.lineTo(i - 5, -26); } c.strokeStyle = 'rgba(30,40,18,.45)'; c.lineWidth = 0.5; c.stroke(); ell(c, -6, -21, 1.7, 1.1, '#5c7a38', null, 0, 0.5); ell(c, 3, -23, 1.8, 1, '#8aa35a', null, 0, -0.4); ell(c, 7, -19.4, 1.5, 0.9, '#7a6a3c', null, 0, 0.7); c.restore(); }
+  else { wisp(c, [[-5, -22, 0.5, 3], [2.8, -21, 0.9, 2.4], [6, -20.4, 2.2, 1.8]], 'rgba(40,24,10,.55)', 0.45); wisp(c, [[-5, -21.6, 0.5, 2.6], [3.3, -20.8, 0.9, 2]], 'rgba(255,255,255,.55)', 0.35); }
+  for (const [x, y, r] of [[-8, -17.6, 0.9], [-4.6, -18.4, 0.6], [8, -18, 0.8]]) ell(c, x, y, r, r * 0.7, 'rgba(82,58,36,.75)', null);
+}
+const wisp = (c, pts, col, w) => { c.beginPath(); for (const [x, y, a, l] of pts) { c.moveTo(x, y); c.quadraticCurveTo(x + Math.cos(a) * l * 0.6 - Math.sin(a) * 0.4, y + Math.sin(a) * l * 0.6 + Math.cos(a) * 0.4, x + Math.cos(a) * l, y + Math.sin(a) * l); } c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.stroke(); };
+/** Short hairs inside an oval, combed away from its top. The same ones every time. */
+const hairs = (rx, ry, n, seed, keep = () => true) => Array.from({ length: n }, (_, i) => { const a = i * 2.4 + seed; const r = Math.sqrt((i + 0.5) / n) * 0.84; return [Math.cos(a) * r * rx, Math.sin(a) * r * ry, 1.57 - Math.cos(a) * r * 0.95, 1.5 + ((i * 7) % 5) * 0.22]; }).filter(keep);
+const FUZZ = { head: hairs(13, 10.5, 54, 0.4, ([x, y]) => y < 1 || Math.abs(x) > 8), body: hairs(12.5, 10.5, 44, 1.1, ([x]) => x < -5 || x > 9), belly: hairs(8, 7, 16, 2, ([, y]) => y > 0) };
+const fuzz = (c, x, y, list, dark, light) => { c.save(); c.translate(x, y); wisp(c, list.filter((_, i) => i % 2), dark, 0.42); wisp(c, list.filter((_, i) => !(i % 2)), light, 0.42); c.restore(); };
+/** The round part of a helmet: [middle y, half width, height]. */
+const DOME = { gunner: [-16, 12, 9], engineer: [-17, 10.5, 9], digger: [-17, 10.5, 8], guard: [-15, 12.5, 12] };
 /** A hamster with its feet 11 units below 0,0, facing right. */
 export function drawHamster(c, o) {
-  const { role, team, face = 1, t = 0, walk = 0, items = 0, hurt = false, weapon, aim = 0, air = false, blink = false, scale = 1 } = o;
+  const { role, team, face = 1, t = 0, walk = 0, items = 0, hurt = false, weapon, aim = 0, air = false, blink = false, scale = 1 } = o; const sun = (o.sun || -1) * Math.sign(face || 1);
   const [fur, belly] = FUR[role]; const col = TEAM[team];
   const bob = walk ? Math.abs(Math.sin(t * 14)) * 1.6 : Math.sin(t * 2.6 + (o.k || 0)) * 0.5;
   c.save(); c.scale(face * scale, scale);
   const st = walk ? Math.sin(t * 14) * 4 : air ? 3 : 0;
   ell(c, -5 + st, 10, 4.4, 2.6, '#f2a48f'); ell(c, 5 - st, 10, 4.4, 2.6, '#f2a48f');
+  for (const x of [-5 + st, 5 - st]) { wisp(c, [[x + 1.2, 10, 0.9, 1.7], [x + 2.7, 9.6, 0.8, 1.5]], 'rgba(90,30,24,.7)', 0.5); ell(c, x - 0.8, 9, 1.7, 0.6, 'rgba(255,225,210,.6)', null); }
   c.translate(0, -bob);
-  ell(c, 0, 0.5, 12.5, 10.5, fur); ell(c, 2, 2.6, 8, 7, belly, null);
-  for (const x of [-8, 8]) { ell(c, x, -17, 4.4, 4.6, fur); ell(c, x, -16.6, 2.2, 2.4, '#f2a48f', null); }
+  ell(c, 0, 0.5, 12.5, 10.5, fur); ell(c, 2, 2.6, 8, 7, belly, null); fuzz(c, 0, 0.5, FUZZ.body, 'rgba(70,32,16,.34)', 'rgba(255,240,210,.42)'); fuzz(c, 2, 2.6, FUZZ.belly, 'rgba(120,80,50,.35)', 'rgba(255,255,255,.6)'); ball(c, 0, 0.5, 12.5, 10.5, sun);
+  for (const x of [-8, 8]) { ell(c, x, -17, 4.4, 4.6, fur); ell(c, x, -16.6, 2.2, 2.4, '#f2a48f', null); ball(c, x, -17, 4.4, 4.6, sun, 0.8); }
+  // The head throws a shadow on the body.
+  c.save(); c.beginPath(); c.ellipse(0, 0.5, 12, 10, 0, 0, 7); c.clip(); ell(c, -sun * 1.5, -5.6, 13, 10.5, 'rgba(60,24,16,.34)', null); c.restore();
   ell(c, 0, -8.5, 13, 10.5, fur);
-  c.beginPath(); c.ellipse(2, -5.4, 9.5, 6.6, 0, 0, 7); c.fillStyle = belly; c.fill();
+  c.beginPath(); c.ellipse(2, -5.4, 9.5, 6.6, 0, 0, 7); c.fillStyle = belly; c.fill(); fuzz(c, 0, -8.5, FUZZ.head, 'rgba(70,32,16,.34)', 'rgba(255,240,210,.42)'); ball(c, 0, -8.5, 13, 10.5, sun);
   // The cheeks show how many items it carries.
   const q = 3.4 + items * 1.35;
   ell(c, -7.5, -4.6, q, q * 0.88, fur); ell(c, 10, -4.6, q, q * 0.88, fur);
-  ell(c, -8, -4, q * 0.5, q * 0.36, '#ff9d8a', null); ell(c, 10.6, -4, q * 0.5, q * 0.36, '#ff9d8a', null);
-  if (hurt || blink) { for (const x of [-3, 6.6]) line(c, hurt ? [[x - 2, -12], [x + 1.6, -10], [x - 2, -8]] : [[x - 2, -10], [x + 2, -10]], INK, 1.7); } else for (const x of [-3, 6.6]) { ell(c, x, -10, 2.5, 3.1, '#1c100c', null); ell(c, x + 0.9, -11.2, 0.95, 1.1, '#fff', null); }
-  ell(c, 2.4, -6.6, 1.7, 1.2, '#f0757c', null);
+  ell(c, -8, -4, q * 0.5, q * 0.36, '#ff9d8a', null); ell(c, 10.6, -4, q * 0.5, q * 0.36, '#ff9d8a', null); ball(c, -7.5, -4.6, q, q * 0.88, sun, 0.85); ball(c, 10, -4.6, q, q * 0.88, sun, 0.85);
+  if (hurt || blink) { for (const x of [-3, 6.6]) line(c, hurt ? [[x - 2, -12], [x + 1.6, -10], [x - 2, -8]] : [[x - 2, -10], [x + 2, -10]], INK, 1.7); } else for (const x of [-3, 6.6]) { ell(c, x, -10, 2.5, 3.1, '#1c100c', null); ell(c, x, -8.7, 1.7, 1.2, 'rgba(120,70,40,.75)', null); ell(c, x + 0.9, -11.2, 0.95, 1.1, '#fff', null); ell(c, x - 0.8, -8.6, 0.45, 0.45, 'rgba(255,255,255,.75)', null); }
+  ell(c, 2.4, -6.6, 1.7, 1.2, '#f0757c', null); ell(c, 2 + sun * 0.4, -7, 0.6, 0.35, 'rgba(255,255,255,.85)', null); wisp(c, [[2.4, -5.6, 2.4, 1.6], [2.4, -5.6, 0.75, 1.6]], 'rgba(70,30,20,.75)', 0.5);
   box(c, 1, -4.4, 2.8, 2.8, 0.6, '#fff', INK, 0.7);
+  // Whiskers, no longer than the cheeks.
+  for (const [x, k] of [[-7.5, -1], [10, 1]]) { wisp(c, [-0.24, 0.16].map((a) => [x - k * 1.5, -5.4 + a * 3.4, k > 0 ? a : Math.PI - a, q + 1]), 'rgba(255,250,238,.5)', 0.34); }
   poly(c, [[-11.5, 0.5], [12, 0.5], [9, 4], [2, 5], [-8, 4]], col.main, INK, 1.2); poly(c, [[-10, 1], [-17, 5 + Math.sin(t * 5) * 1.5], [-13, -1]], col.main, INK, 1.2);
-  HAT[role](c);
+  // Folds, a hem and a knot in the scarf.
+  wisp(c, [[-8, 1.6, 0.5, 4], [-2, 1.5, 0.75, 3], [3.5, 1.5, 1.9, 2.8], [8, 1.4, 2.3, 2.6]], 'rgba(20,10,20,.42)', 0.6); wisp(c, [[-10, 1.5, 0.05, 7], [-1, 1.5, 0, 6], [6, 1.5, 0, 4.4]], 'rgba(255,255,255,.5)', 0.5); ell(c, -11, 1.4, 1.7, 1.5, col.main, 'rgba(43,26,20,.8)', 0.7);
+  HAT[role](c); const dome = DOME[role]; if (dome) { c.save(); c.beginPath(); c.rect(-14, -40, 28, 40 + dome[0]); c.clip(); ball(c, 0, dome[0], dome[1], dome[2], sun, 0.95); c.restore(); wear(c, role); }
   if (weapon && ICON[weapon]) {
     c.save(); c.translate(3, 3); c.rotate(-aim); ell(c, 5, 1, 3, 2.6, fur); c.translate(12, 0); c.scale(0.78, 0.78);
     if (aim > Math.PI / 2 || aim < -Math.PI / 2) c.scale(1, -1);

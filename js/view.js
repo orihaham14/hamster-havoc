@@ -182,11 +182,14 @@ export class View {
     if (!R && engine?.restored && graphics() !== 'classic') { engine = Renderer.make(this.glcv); this.setGraphics(graphics()); return this.draw(0, ui); }
     if (R) {
       this.pace(dt); R.begin(this, dt, cx, cy);
-      const b = on(this.back.c, this.bd, true); this.map.back?.(b, this); on(b, this.bd); paintRooms(b, this); on(b, this.bd); R.scenery.paint(b, R.box, T);
+      // The backdrop stands at the back of the ground, so it is drawn a little smaller, and a little more of it is in view.
+      const [ex, ey, ek] = R.eye; const past = Object.create(this, { w: { value: this.w / (1 - ek) + 40 * z } });
+      const back = (clear) => { const q = on(this.back.c, this.bd, clear); q.translate(ex, ey); q.scale(1 - ek, 1 - ek); q.translate(-ex, -ey); return q; };
+      this.map.back?.(back(true), past); paintRooms(back(), past); R.scenery.paint(back(), [R.box[0] - 60, R.box[1] - 60, R.box[2] + 120, R.box[3] + 120], T);
       const q = on(this.front.c, this.gd, true); on(this.top, this.d, true); this.c = q;
       this.things(q, cx, cy, hw, hh); this.actors(q);
       this.c = this.top; this.guides(this.top, ui); this.notes(this.top, f);
-      R.draw(this, this.back.cv, this.front.cv, far.map(([x, y, w, h]) => [x / this.w, 1 - (y + h) / this.h, w / this.w, h / this.h]));
+      R.draw(this, this.back.cv, this.front.cv, far.map(([x, y, w, h], i) => [(i ? (this.w - w) / 2 - (cx - T.w / 2) * z * [0, 0.05, 0.13][i] : x) / this.w, 1 - (y + h) / this.h, w / this.w, h / this.h]));
       return;
     }
     const c = on(this.top, this.d, true); c.save(); c.setTransform(this.d, 0, 0, this.d, 0, 0);
@@ -252,7 +255,7 @@ export class View {
     if (h.tumble && !h.ground) c.rotate((h.x + h.y) * 0.06);
     let aim = 0; let weapon = null;
     if (act && s.phase === 'play') { weapon = s.weapon; aim = (s.aim * Math.PI) / 1800; if (aim > Math.PI) aim -= 2 * Math.PI; if (h.face < 0) { aim = Math.PI - aim; if (aim > Math.PI) aim -= 2 * Math.PI; } if (this.swingAt && this.time - this.swingAt < 0.3) { weapon = 'bat'; } }
-    drawHamster(c, { role: h.role, team: h.team, face: h.face, t: this.time, k: h.id, walk, items: h.items.length, hurt: seen.hurt > 0, weapon, aim, air: !h.ground, blink: (this.time + h.id * 0.7) % 3.4 < 0.13 });
+    drawHamster(c, { sun: this.R ? Math.sign(this.R.look.sun[0]) : -1, role: h.role, team: h.team, face: h.face, t: this.time, k: h.id, walk, items: h.items.length, hurt: seen.hurt > 0, weapon, aim, air: !h.ground, blink: (this.time + h.id * 0.7) % 3.4 < 0.13 });
     c.restore();
     if (act && s.ride) { c.save(); c.translate(h.x, h.y); c.scale(h.face, 1); WEAPONS[s.ride.w].drawRide?.(c, h, this); c.restore(); }
     if (act && s.phase === 'play' && !s.moved) this.pointer(h);
@@ -274,7 +277,7 @@ export class View {
     const o = { car: q, aim, on: !!h, col: h ? TEAM[h.team] : null, t: this.time };
     c.save(); c.translate(q.x + (seen.hurt ? rand(-2, 2) : 0), q.y + (h && moving && !K.flies ? Math.sin(this.time * 40) * 0.4 : 0) + (K.floats ? Math.sin(this.time * 1.9 + q.id) * 1.2 : 0)); c.rotate(seen.lean); c.scale(q.face, 1);
     K.under(c, o, this);
-    if (h) { const [x, y, k] = K.head; c.save(); c.translate(x, y); drawHamster(c, { role: h.role, team: h.team, t: this.time, k: h.id, items: h.items.length, hurt: seen.hurt > 0, blink: (this.time + h.id * 0.7) % 3.4 < 0.13, scale: k }); c.restore(); }
+    if (h) { const [x, y, k] = K.head; c.save(); c.translate(x, y); drawHamster(c, { sun: this.R ? Math.sign(this.R.look.sun[0]) : -1, role: h.role, team: h.team, t: this.time, k: h.id, items: h.items.length, hurt: seen.hurt > 0, blink: (this.time + h.id * 0.7) % 3.4 < 0.13, scale: k }); c.restore(); }
     K.draw(c, o, this); c.restore();
     if (h && this.R && q.kind === 'car') this.R.light(q.x + q.face * 60, q.y - 6, 130, '#ffe9b0', 0.6);
     if (q.hp < K.hp * 0.4 && Math.random() < 0.12) this.puff(1, q.x - q.face * 10, q.y - K.r, { v: [0.1, 0.5], up: 1, r: [3, 6], t: [30, 60], col: ['rgba(60,52,48,.6)'], grow: 0.12 });
@@ -325,6 +328,7 @@ export class View {
     if (p.kind === 'trap') { c.translate(0, -3); c.scale(0.72, 0.72); ICON.trap(c); if (p.trig ? this.time * 12 % 2 < 1 : p.arm > 0 && this.time * 4 % 2 < 1) ell(c, -12, 0, 3, 3, '#ff2d3b'); if (p.team >= 0) ell(c, 14, 6, 3, 3, TEAM[p.team].main); } else if (p.kind === 'barrel') {
       if (p.trig) c.translate(rand(-1.5, 1.5), 0);
       box(c, -10, -13, 20, 23, 5, '#e2392f', INK, 1.8); box(c, -10, -7, 20, 3, 0, '#8d99a3', INK, 1); box(c, -10, 3, 20, 3, 0, '#8d99a3', INK, 1); poly(c, [[1, -4], [-4, 1], [0, 1], [-1, 4], [4, -1], [0, -1]], '#ffd23f', null);
+      box(c, -8.4, -11.6, 2.4, 20, 1.2, 'rgba(255,255,255,.35)', null); box(c, 5.6, -12, 3.2, 21, 1.4, 'rgba(60,6,4,.35)', null); for (const [x, y, a, b] of [[-5, -10, 1.6, 0.9], [6, 7, 2, 1.1], [-7, 7.6, 1.8, 1], [3.6, -9.5, 1.1, 0.7]]) ell(c, x, y, a, b, 'rgba(84,44,26,.8)', null); poly(c, [[-3, -10.5], [2, -11.2]], null, 'rgba(255,230,220,.6)', 0.5, false);
     } else { c.translate(0, -4); if (p.id) { const f = this.sim.s.hams.find((h) => !h.dead && h.team !== p.team); if (f && f.x < p.x) c.scale(-1, 1); } ICON.sentry(c); ell(c, -2, -2, 2.6, 2.6, TEAM[p.team].main); }
     c.restore();
   }
@@ -332,6 +336,8 @@ export class View {
     const c = this.c; c.save(); c.translate(q.x, q.y);
     if (q.chute) { for (const x of [-16, 0, 16]) poly(c, [[x, -34], [0, -8]], null, INK, 1, false); c.beginPath(); c.ellipse(0, -34, 22, 17, 0, Math.PI, 0); c.quadraticCurveTo(14, -38, 7, -34); c.quadraticCurveTo(0, -38, -7, -34); c.quadraticCurveTo(-14, -38, -22, -34); c.fillStyle = '#ff7eb6'; c.fill(); c.strokeStyle = INK; c.lineWidth = 1.6; c.stroke(); } else c.translate(0, Math.sin(this.time * 3 + q.id) * 0.8);
     box(c, -11, -11, 22, 20, 3, q.item === 'heal' ? '#fff' : '#d49a56', INK, 1.8);
+    // Planks, corner irons and nails.
+    for (const y of [-4.5, 2.2]) { poly(c, [[-10, y], [10, y]], null, 'rgba(60,34,16,.5)', 0.8, false); poly(c, [[-10, y + 0.8], [10, y + 0.8]], null, 'rgba(255,240,210,.35)', 0.5, false); } for (const x of [-9.8, 6.2]) { box(c, x, -9.8, 3.6, 17.6, 0.6, 'rgba(70,52,38,.4)', null); for (const y of [-7.6, -1.2, 5.4]) ell(c, x + 1.8, y, 0.7, 0.7, '#2b1a14', null); } box(c, -10, 5.6, 20, 2.4, 1, 'rgba(50,30,16,.3)', null);
     if (q.item === 'heal') { c.scale(0.55, 0.55); c.translate(0, -1); ICON.heart(c); } else { c.scale(0.5, 0.5); ICON[q.item](c); }
     c.restore();
   }

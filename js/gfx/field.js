@@ -28,7 +28,12 @@ export class Field {
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; let v = q[i]; if (!v) continue; if (x) v = Math.min(v, q[i - 1] + 1); if (y) { v = Math.min(v, q[i - W] + 1); if (x) v = Math.min(v, q[i - W - 1] + D); if (x < W - 1) v = Math.min(v, q[i - W + 1] + D); } q[i] = v; }
       for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const i = y * W + x; let v = q[i]; if (!v) continue; if (x < W - 1) v = Math.min(v, q[i + 1] + 1); if (y < H - 1) { v = Math.min(v, q[i + W] + 1); if (x < W - 1) v = Math.min(v, q[i + W + 1] + D); if (x) v = Math.min(v, q[i + W - 1] + D); } q[i] = v; }
     }
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y - b) * W + x - a; const v = s[i] ? f[1][i] - 0.5 : 0.5 - f[0][i]; this.data[(y * this.w + x) * 4] = Math.max(0, Math.min(255, Math.round(128 + v * 4))); }
+    // Cells make stairs. Near the edge the distances are smoothed, so slopes and round things look even.
+    const v0 = f[0]; const T = this.T; for (let i = 0; i < v0.length; i++) v0[i] = s[i] ? f[1][i] - 0.5 : 0.5 - v0[i];
+    const v1 = f[1]; const N = v0.length; const blur = (src, dst, e) => { for (let i = 0; i < N; i++) { const q = src[i]; dst[i] = q > 4 || q < -4 || i < 2 * e || i >= N - 2 * e ? q : (src[i - 2 * e] + src[i + 2 * e] + 4 * (src[i - e] + src[i + e]) + 6 * q) / 16; } };
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (v0[i] > 0.6 || v0[i] < -0.6) continue; const j = (y + b) * 2 * T.w + (x + a) * 2; const n = (m[j] ? 1 : 0) + (m[j + 1] ? 1 : 0) + (m[j + T.w] ? 1 : 0) + (m[j + T.w + 1] ? 1 : 0); if (n && n < 4) v0[i] = n / 4 - 0.5 + (s[i] ? 0.1 : -0.1); }
+    blur(v0, v1, 1); blur(v1, v0, W);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const v = v0[(y - b) * W + x - a]; this.data[(y * this.w + x) * 4] = Math.max(0, Math.min(255, Math.round(128 + v * 4))); }
   }
   /** The ground changed inside a circle. Returns the part of the picture to send again: [x0, y0, x1, y1]. */
   change(x, y, r, burn) {

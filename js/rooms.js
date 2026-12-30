@@ -3,7 +3,7 @@
 import { eachRun } from './sim/loose.js';
 import { MASONRY } from './sim/terrain.js';
 
-const K = 1.5; // canvas pixels per world unit
+const K = 2; // canvas pixels per world unit
 const PAPER = { house: ['#b79f7c', '#9aa08a', '#b08d80', '#a7a08f'], flats: ['#a89a84', '#8f9a94', '#b09478'], works: ['#7f7d76', '#8a857a'], bunker: ['#6d6b62'] };
 const dice = (seed) => { let a = seed >>> 0 || 1; return (lo = 0, hi = 1) => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return lo + (((t ^ (t >>> 14)) >>> 0) / 4294967296) * (hi - lo); }; };
 
@@ -19,6 +19,11 @@ function room(c, p, kind, seed) {
     const a = x + r(0, w); const b = y + r(0, h); const q = r(10, 30); c.save(); c.beginPath(); for (let i = 0; i < 10; i++) { const g = i * 0.628; const l = q * r(0.5, 1.1); c.lineTo(a + Math.cos(g) * l * 1.3, b + Math.sin(g) * l); } c.closePath(); c.clip(); R(a - 50, b - 50, 100, 100, '#4c3329');
     for (let j = -8; j < 8; j++) for (let i = -5; i < 5; i++) R(a + i * 11 + (j & 1) * 5, b + j * 5.5, 10, 4.6, `rgba(${132 + r(-22, 22) | 0},${80 + r(-14, 14) | 0},62,.95)`); c.restore();
   }
+  // Cracks in the plaster, ceiling joists, a loose cable and a pipe.
+  c.lineCap = 'round'; for (let n = 0; n < 3; n++) { let a = x + r(0, w); let b = y + r(0, h * 0.4); c.beginPath(); c.moveTo(a, b); for (let i = 0; i < 6; i++) { a += r(-7, 7); b += r(3, 9); c.lineTo(a, b); if (r() < 0.3) { c.lineTo(a + r(-8, 8), b + r(-2, 5)); c.moveTo(a, b); } } c.strokeStyle = 'rgba(24,16,12,.55)'; c.lineWidth = 0.8; c.stroke(); }
+  if (kind !== 'bunker') for (let a = x + 8; a < x + w; a += 26) { R(a, y - 2, 7, 6, '#3a2a1e'); R(a, y - 2, 7, 1.2, 'rgba(255,230,190,.16)'); }
+  c.beginPath(); { const a = x + r(0.1, 0.4) * w; const b = x + r(0.6, 0.9) * w; c.moveTo(a, y - 4); c.quadraticCurveTo((a + b) / 2, y + r(14, 26), b, y - 2); c.strokeStyle = '#1b1512'; c.lineWidth = 1; c.stroke(); }
+  if (kind !== 'house' && w > 50) { const a = x + r(4, 12); R(a, y - 4, 4, h + 4, '#575a55'); R(a + 0.8, y - 4, 1, h + 4, 'rgba(255,255,255,.22)'); for (let b = y + 8; b < y + h; b += 24) R(a - 1, b, 6, 3, '#3b3d39'); }
   // Damp and soot, darker near the ceiling.
   const g = c.createLinearGradient(0, y - 12, 0, y + h); g.addColorStop(0, 'rgba(18,13,10,.62)'); g.addColorStop(0.45, 'rgba(18,13,10,.26)'); g.addColorStop(1, 'rgba(18,13,10,.44)'); c.fillStyle = g; c.fillRect(x - 14, y - 12, w + 28, h + 12);
   // Windows are real holes: one sees the sky through them.
@@ -28,6 +33,8 @@ function room(c, p, kind, seed) {
     R(a + ww / 2 - 1.5, b, 3, r(14, 40), '#4a3626'); R(a, b + 18, r(ww * 0.4, ww), 2.6, '#4a3626'); R(a - 6, b + 40, ww + 12, 5, '#6d5945');
     c.fillStyle = 'rgba(205,225,230,.38)'; c.beginPath(); c.moveTo(a, b); c.lineTo(a + r(8, 16), b); c.lineTo(a + 3, b + r(8, 18)); c.lineTo(a, b + 18); c.fill();
   }
+  // Plaster, bricks, paper and glass on the floor, thicker towards one side.
+  for (let i = 0; i < w / 5; i++) { const a = x + w * r() * r(0.4, 1); const q = r(1, 4.2); c.save(); c.translate(a, y + h - q * 0.4 - r(0, 2)); c.rotate(r(-0.6, 0.6)); R(-q, -q * 0.5, q * 2, q, ['#8a8172', '#6f4032', '#5c554a', '#a59b86'][Math.floor(r(0, 4))]); R(-q, -q * 0.5, q * 2, 0.6, 'rgba(255,245,220,.25)'); c.restore(); }
   if (kind === 'bunker') R(x + w / 2 - 30, y + 18, 60, 9, '#14110e');
   // What people left behind.
   const f = y + h; const k = r(); const a = x + r(8, w - 62);

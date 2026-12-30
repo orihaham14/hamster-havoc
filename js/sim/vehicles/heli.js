@@ -16,6 +16,8 @@ export default {
     // Cabin: the glass nose shows the driver
     c.beginPath(); c.moveTo(-14, -9); c.quadraticCurveTo(-8, -15, 2, -15); c.lineTo(3, -1); c.lineTo(21, 3); c.quadraticCurveTo(20, 12, 8, 13); c.lineTo(-6, 12); c.quadraticCurveTo(-15, 8, -14, -9); c.closePath();
     const g = c.createLinearGradient(0, -15, 0, 13); g.addColorStop(0, '#939e69'); g.addColorStop(1, '#4e5737'); c.fillStyle = g; c.fill(); c.strokeStyle = INK; c.lineWidth = 1.7; c.stroke();
+    // Seams, exhaust soot, rain streaks and scratches.
+    line(c, [[-13, 3], [18, 4.6]], 'rgba(25,28,14,.45)', 0.6); line(c, [[-4, -12.6], [-5, 11.5]], 'rgba(25,28,14,.4)', 0.6); ell(c, -9, -4, 3.4, 2, 'rgba(22,16,10,.3)', null); for (const [x, y, l] of [[-10, 4, 5], [-1, -11, 6], [1, 5, 5], [8, 6, 4], [13, 6, 3]]) line(c, [[x, y], [x + 0.3, y + l]], 'rgba(26,18,10,.22)', 0.8); for (const [x, y] of [[-8, 8], [-2, -6], [6, 9], [12, 8]]) { line(c, [[x, y], [x + 3, y - 1.2]], 'rgba(235,228,200,.5)', 0.4); } rivets(c, [[-12, 5], [-8, 5.2], [0, 5.5], [5, 5.7], [10, 6], [15, 6.2]]);
     c.beginPath(); c.moveTo(3, -15); c.quadraticCurveTo(20, -14, 21, 3); c.lineTo(3, -1); c.closePath(); c.fillStyle = 'rgba(170,220,240,.26)'; c.fill(); c.strokeStyle = INK; c.lineWidth = 1.6; c.stroke(); line(c, [[12, -13], [13.4, 1.2]], '#3a412a', 1.3); line(c, [[6, -11], [9, -5]], 'rgba(255,255,255,.75)', 1.8);
     rivets(c, [[-10, -6], [-10, 0], [-9, 6], [-3, 9], [4, 9], [-2, -11]]); box(c, -8, -4, 8, 8, 1, '#6d7850', '#2f3520', 1);
     // Skids and rotor

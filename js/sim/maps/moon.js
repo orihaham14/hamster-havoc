@@ -199,9 +199,10 @@ export default {
     const t = view.time;
     const r = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
     // Inside the cheese.
-    for (const v of TUBES) for (let x = v.f[0][0]; x < v.f[v.f.length - 1][0]; x += 6) {
-      const f = at(v.f, x + 3); const top = Math.max(at(LAND, x + 3) + 6, f - v.h - 18);
-      if (f + 4 > top) r(x, top, 6.6, f + 6 - top, '#a8620f');
+    for (const v of TUBES) {
+      const end = v.f[v.f.length - 1][0]; const low = []; c.beginPath();
+      for (let x = v.f[0][0]; x <= end; x += 6) { const f = at(v.f, x); const top = Math.min(f + 6, Math.max(at(LAND, x) + 6, f - v.h - 18)); c.lineTo(x, top); low.push([x, f + 6]); }
+      for (const [x, y] of low.reverse()) c.lineTo(x, y); c.fillStyle = '#a8620f'; c.fill();
     }
     for (const [x, f, rad] of BUBBLES) { c.beginPath(); c.arc(x, f, rad + 6, Math.PI, 0); c.fillStyle = '#a8620f'; c.fill(); ell(c, x + rad * 0.3, f - rad * 0.45, rad * 0.22, rad * 0.18, '#874a0c', null); ell(c, x - rad * 0.4, f - rad * 0.25, rad * 0.14, rad * 0.12, '#874a0c', null); }
     // Behind the glass.
