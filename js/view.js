@@ -1,6 +1,7 @@
 import { makeMap, MAPS } from './sim/maps.js';
 import { WEAPONS } from './sim/data.js';
 import { GEAR } from './sim/gear/index.js';
+import { CARS } from './sim/vehicles/index.js';
 import { dsin, dcos } from './sim/core.js';
 import { TEAM, ICON, THEMES, drawHamster, paintTerrain, plankPaint, paintSky, Land, ell, box, poly } from './art.js';
 import { SFX } from './sound.js';
@@ -111,6 +112,9 @@ export class View {
           this.puff(e.r / 4, e.x, e.y, { v: [0.5, 3], up: 0.6, r: [e.r * 0.16, e.r * 0.34], t: [18, 34], col: ['#ffd23f', '#ff8a2a', '#ff5d3b'], grow: -0.1 });
           this.puff(e.r / 6, e.x, e.y, { v: [0.3, 1.4], up: 1, r: [e.r * 0.16, e.r * 0.3], t: [40, 75], col: ['rgba(90,74,70,.55)', 'rgba(140,122,114,.5)'], grow: 0.2 }); break;
         case 'hurt': this.say(e.x, e.y - 40, `-${e.n}`, '#ff4b55', 20 + Math.min(16, e.n / 4)); break;
+        case 'dent': this.say(e.x, e.y - 44, `-${e.n}`, '#cfd6da', 18 + Math.min(12, e.n / 5)); this.puff(6, e.x, e.y, { v: [1, 3], g: 0.15, r: [1.5, 3], t: [14, 28], col: ['#ffd23f', '#fff', '#8d99a3'] }); break;
+        case 'wreck': this.say(e.x, e.y - 60, 'Wrecked!', '#ffd23f', 24); this.puff(22, e.x, e.y, { v: [2, 6], up: 3, g: 0.2, r: [2, 6], t: [40, 80], col: ['#4a5258', '#8d99a3', '#2a2622', '#7d8357'] }); break;
+        case 'board': this.manual = 0; this.target = null; break;
         case 'heal': this.say(e.x, e.y - 40, `+${e.n}`, '#3ddc84'); this.puff(6, e.x, e.y, { v: [0.3, 1], up: 1, r: [2, 4], t: [30, 50], col: ['#3ddc84', '#bff5cf'] }); break;
         case 'gain': this.say(e.x, e.y - 58, WEAPONS[e.item].name, '#ffd23f', 17); break;
         case 'grab': this.puff(12, e.x, e.y, { v: [1, 3], r: [2, 4], t: [16, 30], col: ['#ffd23f', '#fff'] }); break;
@@ -131,6 +135,7 @@ export class View {
     if (p && p.y > -300) return [p.x, p.y];
     const hit = s.phase === 'settle' && s.hams.find((h) => !h.dead && !h.ground);
     if (hit) return [hit.x, hit.y];
+    const fall = s.phase === 'settle' && s.cars.find((q) => !q.ground); if (fall) return [fall.x, fall.y];
     const h = this.sim.active; return [h.x, h.y - 30];
   }
 
@@ -185,13 +190,15 @@ export class View {
   actors(c) {
     const { sim } = this; const s = sim.s;
     if (s.rope) { const h = sim.active; poly(c, [[s.rope.x, s.rope.y], [h.x, h.y - 6]], null, INK, 5, false); poly(c, [[s.rope.x, s.rope.y], [h.x, h.y - 6]], null, '#5fa845', 2.6, false); ell(c, s.rope.x, s.rope.y, 5, 5, '#8fdc62'); }
+    for (const q of s.cars) this.car(q);
     for (const h of s.hams) if (!h.dead) this.ham(h);
     this.map.front?.(c, this);
     for (const p of s.shotsFlying) this.flying(p);
   }
   /** Health bars and floating words. */
   notes(c, f) {
-    for (const h of this.sim.s.hams) if (!h.dead) this.label(h);
+    for (const q of this.sim.s.cars) this.carLabel(q);
+    for (const h of this.sim.s.hams) if (!h.dead && !h.in) this.label(h);
     for (const t of this.floats) { t.life -= 0.013 * f; t.y -= 0.6 * f; c.globalAlpha = Math.max(0, Math.min(1, t.life * 2.4)); this.text(t.text, t.x, t.y, t.size, t.col); }
     c.globalAlpha = 1; this.floats = this.floats.filter((t) => t.life > 0);
   }
@@ -213,6 +220,7 @@ export class View {
     if (seen.hurt > 0) seen.hurt--;
     const walk = h.ground && Math.abs(h.x - seen.x) > 0.3; seen.x = h.x; seen.hp = h.hp; this.shown.set(h.id, seen);
     c.save(); c.translate(h.x, h.y);
+    if (h.in) { c.restore(); if (act && s.phase === 'play' && !s.moved) this.pointer(h); return; }
     if (h.shield) { c.globalAlpha = 0.3 + Math.sin(this.time * 4) * 0.08; ell(c, 0, -5, 25, 25, '#6fc0ff', '#1f8fff', 2); c.globalAlpha = 1; }
     if (h.tumble && !h.ground) c.rotate((h.x + h.y) * 0.06);
     let aim = 0; let weapon = null;
@@ -220,7 +228,36 @@ export class View {
     drawHamster(c, { role: h.role, team: h.team, face: h.face, t: this.time, k: h.id, walk, items: h.items.length, hurt: seen.hurt > 0, weapon, aim, air: !h.ground, blink: (this.time + h.id * 0.7) % 3.4 < 0.13 });
     c.restore();
     if (act && s.ride) { c.save(); c.translate(h.x, h.y); c.scale(h.face, 1); WEAPONS[s.ride.w].drawRide?.(c, h, this); c.restore(); }
-    if (act && s.phase === 'play' && !s.moved) { const y = h.y - 66 + Math.sin(this.time * 6) * 4; poly(c, [[h.x - 9, y - 9], [h.x + 9, y - 9], [h.x, y + 3]], TEAM[h.team].main, '#fff', 2.4); }
+    if (act && s.phase === 'play' && !s.moved) this.pointer(h);
+  }
+  pointer(h) { const y = h.y - (h.in ? 78 : 66) + Math.sin(this.time * 6) * 4; poly(this.c, [[h.x - 9, y - 9], [h.x + 9, y - 9], [h.x, y + 3]], TEAM[h.team].main, '#fff', 2.4); }
+  /** A vehicle with whoever drives it. */
+  car(q) {
+    const { c, sim } = this; const s = sim.s; const K = CARS[q.kind]; const h = s.hams[q.by]; const T = sim.T;
+    if (Math.abs(q.x - this.cam.x) > this.w / 2 / this.zoom + 90) return;
+    const mine = h && h.id === s.active && s.phase !== 'over'; const seen = this.shown.get(`c${q.id}`) || { hp: q.hp, hurt: 0, lean: 0, x: q.x };
+    if (q.hp < seen.hp) seen.hurt = 14; if (seen.hurt > 0) seen.hurt--; seen.hp = q.hp;
+    // Lean with the ground, the waves or the wind.
+    let lean = 0;
+    if (K.floats && q.ground) lean = Math.sin(this.time * 1.5 + q.id) * 0.035 - q.v * 0.03; else if (K.flies) lean = q.ground ? 0 : q.vx * 0.07; else if (q.ground) {
+      const foot = (x) => { const d = T.ray(x, q.y - K.r, 0, 1, K.r * 2 + 22); return d < 0 ? K.r * 2 + 6 : d; }; const w = K.half * 0.62; lean = Math.max(-0.8, Math.min(0.8, Math.atan2(foot(q.x + w) - foot(q.x - w), w * 2)));
+    } else lean = Math.max(-0.5, Math.min(0.5, q.vy * 0.05 * (q.vx < 0 ? -1 : 1)));
+    seen.lean += (lean - seen.lean) * 0.25; const moving = Math.abs(q.x - seen.x) > 0.2; seen.x = q.x; this.shown.set(`c${q.id}`, seen);
+    let aim = q.kind === 'heli' ? -0.2 : 0.15; if (mine && s.phase === 'play') { aim = (s.aim * Math.PI) / 1800; if (q.face < 0) aim = Math.PI - aim; aim += seen.lean * q.face; }
+    const o = { car: q, aim, on: !!h, col: h ? TEAM[h.team] : null, t: this.time };
+    c.save(); c.translate(q.x + (seen.hurt ? rand(-2, 2) : 0), q.y + (h && moving && !K.flies ? Math.sin(this.time * 40) * 0.4 : 0) + (K.floats ? Math.sin(this.time * 1.9 + q.id) * 1.2 : 0)); c.rotate(seen.lean); c.scale(q.face, 1);
+    K.under(c, o, this);
+    if (h) { const [x, y, k] = K.head; c.save(); c.translate(x, y); drawHamster(c, { role: h.role, team: h.team, t: this.time, k: h.id, items: h.items.length, hurt: seen.hurt > 0, blink: (this.time + h.id * 0.7) % 3.4 < 0.13, scale: k }); c.restore(); }
+    K.draw(c, o, this); c.restore();
+    if (h && this.R && q.kind === 'car') this.R.light(q.x + q.face * 60, q.y - 6, 130, '#ffe9b0', 0.6);
+    if (q.hp < K.hp * 0.4 && Math.random() < 0.12) this.puff(1, q.x - q.face * 10, q.y - K.r, { v: [0.1, 0.5], up: 1, r: [3, 6], t: [30, 60], col: ['rgba(60,52,48,.6)'], grow: 0.12 });
+  }
+  /** Health of a vehicle, and fuel while it is being driven. */
+  carLabel(q) {
+    const s = this.sim.s; const K = CARS[q.kind]; const c = this.c; const y = q.y - K.r - (q.kind === 'boat' ? 34 : 28) - (q.by >= 0 ? 8 : 0); const h = s.hams[q.by];
+    if (h) this.text(`${h.name} ${h.hp}`, q.x, y - 7, 12, '#fff'); else if (q.hp === K.hp) return;
+    box(c, q.x - 26, y, 52, 7, 3.5, 'rgba(43,26,20,.85)', null); box(c, q.x - 24.5, y + 1.5, Math.max(3, 49 * (q.hp / K.hp)), 4, 2, h ? TEAM[h.team].main : '#cfd6da', null);
+    if (h && h.id === s.active) { box(c, q.x - 26, y + 8.5, 52, 5, 2.5, 'rgba(43,26,20,.85)', null); if (q.fuel > 0) box(c, q.x - 25, y + 9.5, Math.max(1, 50 * (q.fuel / K.fuel)), 3, 1.5, '#ffc629', null); }
   }
   label(h) {
     const c = this.c; const y = h.y - 42; const w = 40; const col = TEAM[h.team];
@@ -242,6 +279,7 @@ export class View {
     c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = THEMES[this.theme].sky[0]; c.fillRect(0, 0, W, H); c.imageSmoothingEnabled = false; c.drawImage(land, 0, 0, W, H);
     c.fillStyle = THEMES[this.theme].water; c.fillRect(0, s.water * z, W, H);
     for (const q of s.crates) { c.fillStyle = '#7a4a22'; c.fillRect(q.x * z - 2, q.y * z - 2, 5, 5); }
+    for (const q of s.cars) { c.fillStyle = q.by < 0 ? '#e9e4d2' : TEAM[s.hams[q.by].team].light; c.strokeStyle = INK; c.lineWidth = 1.5; c.beginPath(); c.roundRect(q.x * z - 7, q.y * z - 4, 14, 8, 2); c.fill(); c.stroke(); }
     for (const b of s.bowls) if (!b.rest) { c.fillStyle = b.big ? '#ffc629' : '#ff7eb6'; c.beginPath(); c.arc(b.x * z, b.y * z, 4, 0, 7); c.fill(); }
     for (const h of s.hams) if (!h.dead) { const me = h.id === s.active; c.beginPath(); c.arc(h.x * z, h.y * z, me ? 7 : 5, 0, 7); c.fillStyle = TEAM[h.team].main; c.fill(); c.lineWidth = me ? 3 : 1.5; c.strokeStyle = me ? '#fff' : INK; c.stroke(); }
     const w = this.w / this.zoom; const h = this.h / this.zoom; c.strokeStyle = '#fff'; c.lineWidth = 3; c.strokeRect((this.cam.x - w / 2) * z, (this.cam.y - h / 2) * z, w * z, h * z);
@@ -289,14 +327,14 @@ export class View {
     c.globalAlpha = ok ? 1 : 0.35;
     if (W.kind === 'throw') {
       const long = h.role === 'gunner' ? 62 : 24; const p = ui.power || s.power || 70; const v = (W.speed * (this.map.throw || 1) * p) / 100;
-      let x = h.x + dx * 16; let y = h.y - 3 + dy * 16; let vx = dx * v; let vy = dy * v;
+      const mz = W.muzzle || 16; let x = h.x + dx * mz; let y = h.y - 3 + dy * mz; let vx = dx * v; let vy = dy * v;
       const wind = W.wind ? sim.wind * 0.0042 * (h.role === 'sniper' ? 0.5 : 1) : 0;
       for (let i = 1; i <= long; i++) { vy += sim.gravity; vx += wind; x += vx; y += vy; if (i % 3 === 0) ell(c, x, y, 4 - (i / long) * 2, 4 - (i / long) * 2, '#fff', INK, 1.2); }
       if (s.power > 0) { c.save(); c.translate(h.x, h.y - 3); c.rotate(-(s.aim * Math.PI) / 1800); const q = s.power / 100; const g = c.createLinearGradient(20, 0, 110, 0); g.addColorStop(0, '#ffe14d'); g.addColorStop(1, '#ff3b30'); poly(c, [[20, -2], [20 + 90 * q, -2 - 9 * q], [20 + 90 * q, 2 + 9 * q], [20, 2]], g, INK, 1.6); c.restore(); }
     } else if (W.kind === 'aim') {
       const n = W.reach || (h.role === 'gunner' ? 460 : 190);
       const d = sim.T.ray(h.x + dx * 16, h.y + dy * 16, dx, dy, n); const e = d < 0 || W.through ? n : d;
-      for (let i = 24; i < e; i += 14) ell(c, h.x + dx * i, h.y - 3 + dy * i, 2.6, 2.6, '#fff', INK, 1.1);
+      for (let i = W.muzzle ? W.muzzle + 8 : 24; i < e; i += 14) ell(c, h.x + dx * i, h.y - 3 + dy * i, 2.6, 2.6, '#fff', INK, 1.1);
       if (s.weapon === 'rope' && d >= 0) ell(c, h.x + dx * (d + 16), h.y + dy * (d + 16), 7, 7, '#8fdc62', INK, 2);
     } else if (W.kind === 'use') {
       const r = W.ring; if (r) { c.setLineDash([8, 8]); ell(c, h.x, h.y, r, r, 'rgba(255,255,255,.14)', '#fff', 2.4); c.setLineDash([]); }

@@ -16,7 +16,7 @@ export const STOCK = Object.fromEntries(all.filter(([, w]) => w.stock).map(([id,
 export const ROLES = {
   gunner: { name: 'Gunner', sig: 'storm', hp: 100, perk: 'Sees a much longer aiming line.' },
   medic: { name: 'Medic', sig: 'heal', hp: 100, perk: 'Teammates close by heal 5 at the start of your turn.' },
-  engineer: { name: 'Engineer', sig: 'sentry', hp: 100, perk: 'Builds one free plank every turn.' },
+  engineer: { name: 'Engineer', sig: 'sentry', hp: 100, perk: 'Builds one free plank every turn, and repairs the vehicle it drives.' },
   digger: { name: 'Digger', sig: 'drill', hp: 100, perk: 'Digs more than twice as far. Half fall damage.' },
   scout: { name: 'Scout', sig: 'rope', hp: 90, perk: 'Faster, jumps higher, carries four items.' },
   sniper: { name: 'Sniper', sig: 'rifle', hp: 90, perk: 'Wind pushes this hamster\'s shots half as much.' },

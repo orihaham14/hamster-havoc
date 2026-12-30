@@ -21,11 +21,11 @@ function player(seed) {
     if (rand() < 0.04) out.push(['m', Math.floor(rand() * 3) - 1]);
     if (rand() < 0.02) out.push(['v', Math.floor(rand() * 3) - 1]);
     if (rand() < 0.01) out.push(['j']);
-    if (sim.usable() && rand() < 0.05) out.push(['u']);
+    if ((sim.usable() || sim.boardable()) && rand() < 0.05) out.push(['u']);
     if (s.pilot && rand() < 0.1) out.push(rand() < 0.1 ? ['x'] : ['t', Math.floor(rand() * 3600)]);
     if (!s.moved && rand() < 0.02) out.push(['s', Math.floor(rand() * s.hams.length)]);
     if (rand() < 0.02) {
-      const h = sim.active; const all = [...CORE, ROLES[h.role].sig, ...h.items, ...h.items, ...Object.keys(s.stock[s.team])];
+      const h = sim.active; const all = [...CORE, ROLES[h.role].sig, ...(h.in ? Array(60).fill(s.weapon) : []), ...h.items, ...h.items, ...Object.keys(s.stock[s.team])];
       const w = all[Math.floor(rand() * all.length)];
       out.push(['w', w]);
       if (sim.canUse(w)) used.add(w);

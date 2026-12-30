@@ -38,6 +38,8 @@ export const SFX = {
   throw: () => { hiss(500, 2600, 0.22, 0.25, 'bandpass'); tone(260, 520, 0.12, 'triangle', 0.15); },
   shot: () => { hiss(4000, 500, 0.09, 0.4); tone(700, 180, 0.08, 'square', 0.12); },
   jump: () => tone(300, 620, 0.13, 'triangle', 0.2),
+  dent: () => { hiss(3200, 500, 0.12, 0.4, 'bandpass'); tone(340, 150, 0.18, 'square', 0.16); }, wreck: () => { hiss(2600, 120, 0.8, 0.5); tone(220, 40, 0.6, 'sawtooth', 0.25); },
+  board: () => { tone(90, 60, 0.12, 'square', 0.25); for (let i = 0; i < 5; i++) tone(70 + i * 12, 60 + i * 12, 0.1, 'sawtooth', 0.16, 0.14 + i * 0.09); },
   whack: () => { hiss(900, 200, 0.12, 0.5); tone(240, 90, 0.16, 'square', 0.2); },
   swing: () => hiss(700, 2000, 0.14, 0.2, 'bandpass'),
   dig: () => hiss(700, 200, 0.12, 0.4),
