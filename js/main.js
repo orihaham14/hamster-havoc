@@ -1,4 +1,4 @@
-import { View } from './view.js';
+import { View, GRAPHICS, graphics, warm } from './view.js';
 import { Match } from './match.js';
 import { Link } from './net.js';
 import { Sim } from './sim/sim.js';
@@ -90,7 +90,7 @@ function home() {
   document.querySelector('#home nav').dataset.busy = '';
 }
 function drawHome(t) {
-  const d = Math.min(devicePixelRatio || 1, 2); const w = innerWidth; const h = innerHeight; const c = stage.getContext('2d', { alpha: false });
+  const d = Math.min(devicePixelRatio || 1, 2); const w = innerWidth; const h = innerHeight; const c = stage.getContext('2d');
   if (stage.width !== Math.round(w * d) || stage.height !== Math.round(h * d)) { stage.width = Math.round(w * d); stage.height = Math.round(h * d); }
   if (!scene) { const T = new Terrain(1100, 900); for (let x = 0; x < T.w; x++) T.rect(x, 300 + Math.sin(x / 105) * 26 + Math.sin(x / 33) * 5, 1, 700); scene = { sky: paintSky('meadow', 1280, 720), land: paintTerrain(T, 'meadow') }; const top = (x) => { let y = 0; while (y < T.h && !T.solid(x, y)) y++; return y; }; scene.top = top; }
   c.setTransform(d, 0, 0, d, 0, 0);
@@ -106,7 +106,7 @@ function drawHome(t) {
 
 function editable(t) { return !online || t === online.me; }
 function openSetup() {
-  show('setup');
+  show('setup'); setTimeout(warm, 400);
   const host = !online || online.host;
   $('setup-title').textContent = online ? 'Online game' : 'One tablet';
   $('maps').replaceChildren(...MAP_IDS.map((id) => {
@@ -324,7 +324,7 @@ function quit() { closeModal(); leave(); match = view = null; show('home'); }
 function menu() {
   const p = el('p', { textContent: online ? `Room ${online.code}. The clock keeps running.` : 'The match is paused and saved at the start of each turn.' }); ui.pause = !online;
   const back = () => { ui.pause = false; closeModal(); };
-  modal('Menu', p, [['Keep playing', back, 'red'], [muted ? 'Sound on' : 'Sound off', () => { setMuted(!muted); menu(); }], ['Full screen', () => { document.documentElement.requestFullscreen?.().catch(() => {}); back(); }], ['How to play', () => { ui.pause = false; howTo(); }], ['End my turn', () => { match.input('e'); back(); }], ['Leave', () => { ui.pause = false; if (online) store.set('room', { code: online.code, at: Date.now() }); quit(); }]]);
+  modal('Menu', p, [['Keep playing', back, 'red'], [muted ? 'Sound on' : 'Sound off', () => { setMuted(!muted); menu(); }], [`Graphics: ${graphics()}`, () => { view.setGraphics(GRAPHICS[(GRAPHICS.indexOf(graphics()) + 1) % GRAPHICS.length]); menu(); }], ['Full screen', () => { document.documentElement.requestFullscreen?.().catch(() => {}); back(); }], ['How to play', () => { ui.pause = false; howTo(); }], ['End my turn', () => { match.input('e'); back(); }], ['Leave', () => { ui.pause = false; if (online) store.set('room', { code: online.code, at: Date.now() }); quit(); }]]);
 }
 
 // ---- touch, mouse and keyboard ---------------------------------------------------------------------

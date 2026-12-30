@@ -33,15 +33,28 @@ messages there, so nothing private may be sent. `window.HH_RELAYS` replaces the 
 | `js/sim/sim.js` | Turns, movement, damage, and the shared fire, foam and steering |
 | `js/sim/rules.js`, `js/sim/data.js` | Game-wide numbers, and roles |
 | `js/match.js`, `js/net.js` | Keeping two tablets in step |
-| `js/view.js`, `js/art.js`, `js/sound.js` | Drawing and sound |
+| `js/view.js`, `js/art.js`, `js/sound.js` | Painting of characters, props and maps, and sound |
+| `js/gfx/` | The WebGL2 drawing on top of that: see below |
 | `js/main.js` | Screens, lobby and touch controls |
-| `tools/` | Pictures of a map or a weapon at work |
+| `tools/` | Pictures of a map, a weapon at work, or the finished look (`look.cjs`) |
 
 Code in `js/sim/` must give identical results in every browser. Use `dsin`, `dcos`, `len` and
 `rnd` from `core.js`, never `Math.sin`, `Math.hypot`, `Math.pow` or `Math.random`.
 Raise `version` in `js/sim/rules.js` when old saves or older copies can no longer play along.
 
 `npm test` also checks that a hamster can walk to nearly every part of each map.
+
+## How the picture is made
+
+Characters, props and painted ground are ordinary canvas drawings. `js/gfx/renderer.js` puts them together on the
+graphics chip, one pass per file: `materials` (surfaces and layers), `lighting` (sun, lamps, shadows), `particles`,
+`water` (reflections), `atmosphere` (fog, dust, rain) and `post` (glow and colours). Settings per map are in `looks.js`,
+`lamps.js`, `matmap.js`, `liquids.js`, `weather.js` and `grades.js`. A new map needs a line in each, or it borrows the garden's.
+
+The menu's Graphics button picks high, medium, low or classic. Auto starts high and steps down when frames come too slowly.
+Classic is the plain canvas drawing, also used where WebGL2 is missing.
+
+`node tools/look.cjs <map>[,<map>] [out.png]` takes pictures of a real match. Its options are at the top of the file.
 
 ## Making a map
 
