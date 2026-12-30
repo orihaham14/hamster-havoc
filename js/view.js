@@ -7,6 +7,7 @@ import { TEAM, ICON, THEMES, drawHamster, paintTerrain, plankPaint, paintSky, La
 import { paintRooms, paintFalling, Rooms } from './rooms.js';
 import { SFX } from './sound.js';
 import { Renderer } from './gfx/renderer.js';
+import { closeUp, CLOSE, leash, Shaker, humming } from './camera.js';
 
 const INK = '#2b1a14';
 const FONT = '"Lilita One", "Arial Rounded MT Bold", system-ui, sans-serif';
@@ -30,11 +31,18 @@ export class View {
     this.cv = canvas; this.top = this.c = canvas.getContext('2d');
     this.glcv = document.getElementById('world'); this.back = sheet(); this.front = sheet(); this.slow = 0; this.frames = 0;
     this.cam = { x: sim.active.x, y: sim.active.y - 60, z: 1 };
-    this.user = 1; this.manual = 0; this.shake = 0; this.time = 0;
+    this.user = 1; this.manual = 0; this.shaker = new Shaker(); this.time = 0; this.breath = 1; this.linger = null;
+    this.close = closeUp.get() === 'on'; this.goal = 0; if (this.close) this.user = CLOSE.zoom;
     this.parts = []; this.floats = []; this.shown = new Map(); this.target = null;
     this.setSim(sim);
     this.setGraphics(graphics());
   }
+  /** Close-up: stay near the hamster that plays. The zoom glides there and back. */
+  setClose(on) { closeUp.set(on ? 'on' : 'off'); this.close = on; this.goal = on ? CLOSE.zoom : 1; this.manual = 0; this.linger = null; }
+  /** Weapons that are aimed by tapping a far spot must be able to look there, also in close-up. */
+  get roam() { const s = this.sim.s; const W = WEAPONS[s.weapon]; return !this.close || (s.phase === 'play' && W?.kind === 'target' && !W.reachRing); }
+  /** 1 for something on screen, less the farther away it is. */
+  near(x, y) { if (x === undefined) return 1; const d = Math.hypot(x - this.cam.x, y - this.cam.y) / Math.hypot(this.w, this.h) * 2 * this.zoom; return d < 1 ? 1 : Math.max(0.15, 1 - (d - 1) * 0.5); }
   /** Changes how the world is drawn, at any time. */
   setGraphics(v) {
     setting.set(v); if (v !== 'classic' && engine === undefined) engine = Renderer.make(this.glcv);
@@ -77,14 +85,14 @@ export class View {
     if (mean < 1 / 42) return;
     if (this.R.quality > 1) { this.R.quality--; level = this.R.quality; setting.setSlow(level); this.resize(); }
   }
-  get zoom() { return this.base * this.user; }
+  get zoom() { return this.base * this.user * this.breath; }
   toWorld(px, py) { return [(px - this.w / 2) / this.zoom + this.cam.x, (py - this.h / 2) / this.zoom + this.cam.y]; }
   toScreen(x, y) { return [(x - this.cam.x) * this.zoom + this.w / 2, (y - this.cam.y) * this.zoom + this.h / 2]; }
   look(x, y) { this.cam.x = x; this.cam.y = y; this.manual = 1; }
   pan(dx, dy) { this.cam.x -= dx / this.zoom; this.cam.y -= dy / this.zoom; this.manual = 1; }
   pinch(k, px, py) {
     const [x, y] = this.toWorld(px, py);
-    this.user = Math.min(2, Math.max(this.least, this.user * k));
+    this.goal = 0; this.user = this.close ? Math.min(CLOSE.max, Math.max(CLOSE.min, this.user * k)) : Math.min(2, Math.max(this.least, this.user * k));
     const [a, b] = this.toWorld(px, py); this.cam.x += x - a; this.cam.y += y - b; this.manual = 1;
   }
 
@@ -99,37 +107,41 @@ export class View {
       switch (e.t) {
         case 'carve': this.land.op(['c', e.x, e.y, e.r], this.sim.T); this.R?.changed(e.x, e.y, e.r, true); this.mini = null; this.puff(Math.min(16, e.r / 3), e.x, e.y, { v: [1, 4], up: 2, g: 0.18, r: [2, 5], t: [30, 60], col: soil }); break;
         case 'clear': this.land.op(['w', e.x, e.y, e.w, e.h], this.sim.T); this.R?.changed(e.x + e.w / 2, e.y + e.h / 2, Math.max(e.w, e.h) / 2 + 3); this.mini = null; break;
-        case 'collapse': this.shake = Math.min(18, this.shake + 3 + e.n); break;
+        case 'collapse': this.shaker.hit(3 + e.n, this.near(e.x, e.y)); this.shaker.tremble(1.2, this.near(e.x, e.y)); break;
         case 'breakup': this.puff(7, e.x, e.y, { v: [0.4, 2], up: 0.4, r: [5, 13], t: [40, 80], col: ['rgba(150,136,120,.6)', 'rgba(120,106,94,.55)'], grow: 0.22 }); this.puff(9, e.x, e.y, { v: [1, 4], up: 1.5, g: 0.2, r: [2, 5], t: [40, 70], col: ['#a4614a', '#8a7464', '#9a958a'] }); break;
-        case 'rubble': this.land.op(['r', e.x, e.y, e.w], this.sim.T); this.R?.changed(e.x, e.y + 60, 170); this.mini = null; this.shake = Math.min(18, this.shake + 3); this.puff(12, e.x, e.y - 8, { v: [0.6, 3], up: 0.5, r: [8, 18], t: [50, 110], col: ['rgba(160,146,128,.6)', 'rgba(126,112,98,.55)'], grow: 0.3 }); this.puff(10, e.x, e.y - 6, { v: [1, 4.5], up: 2, g: 0.2, r: [2, 5], t: [30, 60], col: ['#a4614a', '#8a7464', '#6d5b4e'] }); break;
+        case 'rubble': this.land.op(['r', e.x, e.y, e.w], this.sim.T); this.R?.changed(e.x, e.y + 60, 170); this.mini = null; this.shaker.hit(3, this.near(e.x, e.y)); this.puff(12, e.x, e.y - 8, { v: [0.6, 3], up: 0.5, r: [8, 18], t: [50, 110], col: ['rgba(160,146,128,.6)', 'rgba(126,112,98,.55)'], grow: 0.3 }); this.puff(10, e.x, e.y - 6, { v: [1, 4.5], up: 2, g: 0.2, r: [2, 5], t: [30, 60], col: ['#a4614a', '#8a7464', '#6d5b4e'] }); break;
         case 'plank': this.land.plank(e.x, e.y, e.ang); this.R?.changed(e.x, e.y, 60); this.mini = null; break;
         case 'coat': this.land.coat(this.sim.T, e.x, e.y, e.r, e.v); this.R?.changed(e.x, e.y, e.r + 2); this.mini = null; break;
         case 'boing': this.puff(6, e.x, e.y + 10, { v: [0.6, 2], r: [2, 4], t: [12, 24], col: ['#fff', '#ffd0e4'] }); break;
-        case 'fx': this.puff(e.n || 10, e.x, e.y, { v: e.v || [0.5, 2.5], up: e.up ?? 1, g: e.g || 0, r: e.r || [2, 6], t: e.life || [20, 44], col: e.col || ['#fff'], grow: e.grow || 0 }); if (e.shake) this.shake = Math.min(18, this.shake + e.shake); if (e.say) this.say(e.x, e.y - 40, e.say, '#ffd23f'); break;
+        case 'fx': this.puff(e.n || 10, e.x, e.y, { v: e.v || [0.5, 2.5], up: e.up ?? 1, g: e.g || 0, r: e.r || [2, 6], t: e.life || [20, 44], col: e.col || ['#fff'], grow: e.grow || 0 }); if (e.shake) this.shaker.hit(e.shake, this.near(e.x, e.y)); if (e.say) this.say(e.x, e.y - 40, e.say, '#ffd23f'); break;
         case 'foam': this.land.foam(e.x, e.y, e.r, e.holes); this.R?.changed(e.x, e.y, e.r + 2); this.mini = null; this.puff(4, e.x, e.y, { v: [1, 2.6], up: 1.5, g: 0.12, r: [2, 5], t: [20, 40], col: ['#fff', '#fff3cf', '#ffd76a'] }); break;
         case 'ignite': this.puff(16, e.x, e.y, { v: [0.6, 2.6], up: 1.6, r: [4, 9], t: [20, 44], col: ['#ffd23f', '#ff8a2a', '#ff5d3b'], grow: -0.1 }); break;
         case 'burn': this.puff(8, e.x, e.y, { v: [0.4, 1.6], up: 1.4, r: [3, 6], t: [20, 40], col: ['#ff8a2a', '#ffd23f', 'rgba(90,74,70,.6)'] }); break;
         case 'toast': this.puff(12, e.x, e.y, { v: [0.6, 2.4], up: 1.6, r: [3, 7], t: [20, 40], col: ['#fff', '#d9a35c'] }); break;
         case 'boom':
-          this.shake = Math.min(18, this.shake + e.r * 0.16);
+          this.shaker.hit(e.r * 0.16, this.near(e.x, e.y)); if (e.r > 55) this.shaker.tremble(e.r / 80, this.near(e.x, e.y));
+          if (this.close) this.linger = { x: e.x, y: e.y - 20, till: this.time + CLOSE.linger };
           if (this.R) break; // particles.js draws its own explosion
           this.parts.push({ x: e.x, y: e.y, vx: 0, vy: 0, g: 0, r: e.r * 1.15, life: 1, k: 1 / 9, col: '#fffbe0', grow: 0.5 }, { x: e.x, y: e.y, vx: 0, vy: 0, g: 0, r: e.r * 0.5, life: 1, k: 1 / 20, col: 'ring', grow: e.r * 0.06 });
           this.puff(e.r / 4, e.x, e.y, { v: [0.5, 3], up: 0.6, r: [e.r * 0.16, e.r * 0.34], t: [18, 34], col: ['#ffd23f', '#ff8a2a', '#ff5d3b'], grow: -0.1 });
           this.puff(e.r / 6, e.x, e.y, { v: [0.3, 1.4], up: 1, r: [e.r * 0.16, e.r * 0.3], t: [40, 75], col: ['rgba(90,74,70,.55)', 'rgba(140,122,114,.5)'], grow: 0.2 }); break;
+        case 'thud': this.shaker.hit(2.5, this.near(e.x, e.y)); break;
+        case 'flood': this.shaker.hit(4); this.shaker.tremble(1.4); break;
         case 'hurt': this.say(e.x, e.y - 40, `-${e.n}`, '#ff4b55', 20 + Math.min(16, e.n / 4)); break;
-        case 'dent': this.say(e.x, e.y - 44, `-${e.n}`, '#cfd6da', 18 + Math.min(12, e.n / 5)); this.puff(6, e.x, e.y, { v: [1, 3], g: 0.15, r: [1.5, 3], t: [14, 28], col: ['#ffd23f', '#fff', '#8d99a3'] }); break;
-        case 'wreck': this.say(e.x, e.y - 60, 'Wrecked!', '#ffd23f', 24); this.puff(22, e.x, e.y, { v: [2, 6], up: 3, g: 0.2, r: [2, 6], t: [40, 80], col: ['#4a5258', '#8d99a3', '#2a2622', '#7d8357'] }); break;
+        case 'dent': this.shaker.hit(3, this.near(e.x, e.y)); this.say(e.x, e.y - 44, `-${e.n}`, '#cfd6da', 18 + Math.min(12, e.n / 5)); this.puff(6, e.x, e.y, { v: [1, 3], g: 0.15, r: [1.5, 3], t: [14, 28], col: ['#ffd23f', '#fff', '#8d99a3'] }); break;
+        case 'wreck': this.shaker.hit(9, this.near(e.x, e.y)); this.shaker.tremble(1, this.near(e.x, e.y)); this.say(e.x, e.y - 60, 'Wrecked!', '#ffd23f', 24); this.puff(22, e.x, e.y, { v: [2, 6], up: 3, g: 0.2, r: [2, 6], t: [40, 80], col: ['#4a5258', '#8d99a3', '#2a2622', '#7d8357'] }); break;
         case 'board': this.manual = 0; this.target = null; break;
         case 'heal': this.say(e.x, e.y - 40, `+${e.n}`, '#3ddc84'); this.puff(6, e.x, e.y, { v: [0.3, 1], up: 1, r: [2, 4], t: [30, 50], col: ['#3ddc84', '#bff5cf'] }); break;
         case 'gain': this.say(e.x, e.y - 58, WEAPONS[e.item].name, '#ffd23f', 17); break;
         case 'grab': this.puff(12, e.x, e.y, { v: [1, 3], r: [2, 4], t: [16, 30], col: ['#ffd23f', '#fff'] }); break;
         case 'die': this.say(e.x, e.y - 50, e.drowned ? 'Splash!' : 'Bye bye!', '#fff', 22); this.puff(18, e.x, e.y, { v: [0.5, 2.5], up: 1.5, r: [4, 9], t: [30, 60], col: ['#fff', '#ffe9c4'] }); break;
         case 'splash': this.puff(12, e.x, this.sim.s.water, { v: [1, 3], up: 3, g: 0.2, r: [2, 5], t: [24, 44], col: ['#fff', THEMES[this.theme].water] }); break;
-        case 'shot': if (this.R) break; this.parts.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, vx: 0, vy: 0, g: 0, r: 3, life: 1, k: 1 / 8, col: 'line', grow: 0 }); this.puff(4, e.x2, e.y2, { v: [1, 2.4], r: [1.5, 3], t: [10, 22], col: ['#fff3b0', '#7ed957'] }); break;
+        case 'shot': { const n = Math.hypot(e.x2 - e.x, e.y2 - e.y) || 1; this.shaker.kick((e.x - e.x2) / n, (e.y - e.y2) / n, 7 * this.near(e.x, e.y)); } if (this.R) break; this.parts.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, vx: 0, vy: 0, g: 0, r: 3, life: 1, k: 1 / 8, col: 'line', grow: 0 }); this.puff(4, e.x2, e.y2, { v: [1, 2.4], r: [1.5, 3], t: [10, 22], col: ['#fff3b0', '#7ed957'] }); break;
         case 'cloud': case 'shield': if (this.R) break; this.parts.push({ x: e.x, y: e.y, vx: 0, vy: 0, g: 0, r: e.r, life: 1, k: 1 / 45, col: e.t === 'cloud' ? '#7df0a5' : '#6fc0ff', grow: 0, soft: 1 }); break;
         case 'tube': for (const [x, y] of [[e.x, e.y], [e.x2, e.y2]]) this.puff(14, x, y, { v: [1, 3], r: [3, 6], t: [18, 34], col: ['#ffd23f', '#fff', '#9be8ff'] }); break;
-        case 'turn': case 'pick': this.manual = 0; this.target = null; break;
-        case 'throw': case 'whistle': case 'tube': case 'toast': this.manual = 0; this.target = null; break;
+        case 'turn': case 'pick': this.linger = null; this.manual = 0; this.target = null; break;
+        case 'throw': { const s = this.sim.s; const big = this.sim.active.in ? 16 : 8; if (WEAPONS[e.w]?.kind === 'throw') this.shaker.kick(-dcos(s.aim), dsin(s.aim), big); } // falls through
+        case 'whistle': case 'tube': case 'toast': this.manual = 0; this.target = null; break;
         case 'swing': this.swingAt = this.time; break;
       }
     }
@@ -141,17 +153,24 @@ export class View {
     const hit = s.phase === 'settle' && s.hams.find((h) => !h.dead && !h.ground);
     if (hit) return [hit.x, hit.y];
     const fall = s.phase === 'settle' && s.cars.find((q) => !q.ground); if (fall) return [fall.x, fall.y];
-    const h = this.sim.active; return [h.x, h.y - 30];
+    if (this.linger && this.time < this.linger.till) return [this.linger.x, this.linger.y];
+    const h = this.sim.active; return [h.x + (this.close && s.phase === 'play' ? h.face * CLOSE.ahead : 0), h.y - 30];
   }
 
   draw(dt, ui) {
     const { sim } = this; const s = sim.s; const f = Math.min(3, dt * 60); this.time += dt;
-    if (!this.manual) { const [x, y] = this.focus(); const k = 1 - Math.pow(0.9, f); this.cam.x += (x - this.cam.x) * k; this.cam.y += (y - this.cam.y) * k; }
+    if (this.goal) { this.user += (this.goal - this.user) * (1 - Math.pow(0.9, f)); if (Math.abs(this.goal - this.user) < 0.005) { this.user = this.goal; this.goal = 0; } }
+    // In close-up the camera steps back a little while something flies.
+    const wide = this.close && (s.shotsFlying.some((q) => q.w !== 'keg') || (this.linger && this.time < this.linger.till)); this.breath += ((wide ? 0.78 : 1) - this.breath) * (1 - Math.pow(0.94, f));
+    const [fx, fy] = this.focus();
+    if (!this.manual) { const k = 1 - Math.pow(this.close ? 0.86 : 0.9, f); this.cam.x += (fx - this.cam.x) * k; this.cam.y += (fy - this.cam.y) * k; } else if (!this.roam) {
+      const [x, y] = leash(this.cam.x, this.cam.y, fx, fy); const k = 1 - Math.pow(0.7, f); this.cam.x += (x - this.cam.x) * k; this.cam.y += (y - this.cam.y) * k;
+    }
     const z = this.zoom; const hw = this.w / 2 / z; const hh = this.h / 2 / z; const T = sim.T;
     const lim = (v, a, b) => (a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v)));
     this.cam.x = lim(this.cam.x, hw - 260, T.w + 260 - hw); this.cam.y = lim(this.cam.y, hh - 700, T.h + 30 - hh);
-    this.shake *= Math.pow(0.86, f); if (this.shake < 0.3) this.shake = 0;
-    const cx = this.cam.x + rand(-1, 1) * this.shake; const cy = this.cam.y + rand(-1, 1) * this.shake;
+    const sh = this.shaker; sh.hum = humming(sim, (x, y) => this.near(x, y)); sh.step(dt);
+    const pt = this.h / 680 / z; const cx = this.cam.x + sh.x * pt; const cy = this.cam.y + sh.y * pt; this.tilt(sh.roll);
 
     const cover = Math.max(this.w / 1280, this.h / 720);
     const far = this.sky.map((img, i) => {
@@ -182,6 +201,11 @@ export class View {
     this.particles(c, f);
     this.waves(c, s.water, 0.78, cx, hw);
     this.notes(c, f);
+  }
+  /** Tips the finished picture, and enlarges it just enough that no corner shows. */
+  tilt(a) {
+    const k = Math.abs(a) < 0.0003 ? '' : `rotate(${a.toFixed(5)}rad) scale(${(1 + Math.abs(a) * Math.max(this.w / this.h, this.h / this.w)).toFixed(5)})`;
+    if (k !== this.tip) { this.tip = k; this.cv.style.transform = this.glcv.style.transform = k; }
   }
   /** Working parts, bowls, props and crates. */
   things(c, cx, cy, hw, hh) {
