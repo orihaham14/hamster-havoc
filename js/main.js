@@ -1,4 +1,5 @@
 import { View, GRAPHICS, graphics, warm } from './view.js';
+import { closeUp, shakes, SHAKES } from './camera.js';
 import { Match } from './match.js';
 import { Link } from './net.js';
 import { Sim } from './sim/sim.js';
@@ -127,6 +128,7 @@ function changed() {
 function refresh() {
   if ($('setup').hidden) return;
   const host = !online || online.host;
+  const near = closeUp.get() === 'on'; $('b-close').textContent = near ? 'On' : 'Off'; $('b-close').setAttribute('aria-pressed', near);
   $('size').textContent = cfg.size; $('time').textContent = cfg.time;
   for (const b of document.querySelectorAll('.step button')) b.disabled = !host;
   for (const b of document.querySelectorAll('.map')) { b.disabled = !host && b.dataset.map !== cfg.map; b.setAttribute('aria-pressed', b.dataset.map === cfg.map); }
@@ -173,6 +175,7 @@ function howTo() {
     'Walk with the arrows. Jump while walking to go far, or while standing to go high.',
     'Drag near your hamster to aim. Hold Fire for more power and let go to shoot.',
     'Drag anywhere else to look around, and pinch to zoom.',
+    'With the close-up camera on, the view stays near the hamster that plays. It lets you look further while you place an air strike or another far target. Each tablet chooses for itself.',
     'You get one attack per turn, then five seconds to hide. Digging does not count as an attack.',
     'Big maps have working parts. Stand on a pipe or a toaster and a button appears to use it, twice per turn.',
     'Fire burns each hamster once per turn. It also burns planks, sets off barrels and makes popcorn foam explode.',
@@ -331,7 +334,7 @@ function quit() { closeModal(); leave(); match = view = null; show('home'); }
 function menu() {
   const p = el('p', { textContent: online ? `Room ${online.code}. The clock keeps running.` : 'The match is paused and saved at the start of each turn.' }); ui.pause = !online;
   const back = () => { ui.pause = false; closeModal(); };
-  modal('Menu', p, [['Keep playing', back, 'red'], [muted ? 'Sound on' : 'Sound off', () => { setMuted(!muted); menu(); }], [`Graphics: ${graphics()}`, () => { view.setGraphics(GRAPHICS[(GRAPHICS.indexOf(graphics()) + 1) % GRAPHICS.length]); menu(); }], ['Full screen', () => { document.documentElement.requestFullscreen?.().catch(() => {}); back(); }], ['How to play', () => { ui.pause = false; howTo(); }], ['End my turn', () => { match.input('e'); back(); }], ['Leave', () => { ui.pause = false; if (online) store.set('room', { code: online.code, at: Date.now() }); quit(); }]]);
+  modal('Menu', p, [['Keep playing', back, 'red'], [muted ? 'Sound on' : 'Sound off', () => { setMuted(!muted); menu(); }], [`Graphics: ${graphics()}`, () => { view.setGraphics(GRAPHICS[(GRAPHICS.indexOf(graphics()) + 1) % GRAPHICS.length]); menu(); }], [`Close-up camera: ${closeUp.get()}`, () => { view.setClose(!view.close); menu(); }], [`Shaking: ${shakes.get()}`, () => { shakes.set(SHAKES[(SHAKES.indexOf(shakes.get()) + 1) % SHAKES.length]); view.shaker.hit(9); menu(); }], ['Full screen', () => { document.documentElement.requestFullscreen?.().catch(() => {}); back(); }], ['How to play', () => { ui.pause = false; howTo(); }], ['End my turn', () => { match.input('e'); back(); }], ['Leave', () => { ui.pause = false; if (online) store.set('room', { code: online.code, at: Date.now() }); quit(); }]]);
 }
 
 // ---- touch, mouse and keyboard ---------------------------------------------------------------------
@@ -379,7 +382,7 @@ function hold(id, on, off) {
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (b.disabled) return; capture(b, e); b.classList.add('held'); wake(); on(); });
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, () => { if (!b.classList.contains('held')) return; b.classList.remove('held'); off?.(t !== 'pointercancel'); });
 }
-const move = () => { if (match?.mine) { match.input('m', held.right - held.left); match.input('v', held.up - held.down); if (held.left || held.right) view.manual = 0; } };
+const move = () => { if (match?.mine) { match.input('m', held.right - held.left); match.input('v', held.up - held.down); if (held.left || held.right || held.up || held.down) { view.linger = null; if (held.left || held.right) view.manual = 0; } } };
 for (const k of ['left', 'right', 'up', 'down']) hold(`p-${k}`, () => { held[k] = 1; move(); }, () => { held[k] = 0; move(); });
 hold('p-jump', () => match?.input('j'));
 hold('p-use', () => { match?.input('u'); view.manual = 0; });
@@ -412,6 +415,7 @@ $('b-create').onclick = () => goOnline(true, Array.from(crypto.getRandomValues(n
 $('join').onsubmit = (e) => { e.preventDefault(); const c = $('code').value.toUpperCase().replace(/[^A-Z]/g, ''); $('code').blur(); if (c.length === 4) goOnline(false, c); else { $('code').value = ''; $('code').placeholder = '4 English letters'; } };
 $('b-rejoin').onclick = () => goOnline(false, store.get('room').code);
 $('b-resume').onclick = () => { const v = store.get('save'); try { begin({ cfg: cleanCfg(v.cfg), saved: v.s }); } catch { store.set('save', null); match = view = null; show('home'); } };
+$('b-close').onclick = () => { closeUp.set(closeUp.get() === 'on' ? 'off' : 'on'); SFX.tap(); refresh(); };
 $('b-how').onclick = howTo; $('b-menu').onclick = menu; $('b-back').onclick = quit;
 $('b-start').onclick = () => {
   if (online && !online.host) { online.ready = !online.ready; sendMe(); refresh(); return; }
@@ -427,7 +431,7 @@ let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (!match) { if (!$('home').hidden) drawHome(now / 1000); return; }
+  if (!match) { if (stage.style.transform) stage.style.transform = ''; if (!$('home').hidden) drawHome(now / 1000); return; }
   const s = match.s;
   if (match.mine && s.pilot && grip?.mode === 'steer') {
     const p = s.shotsFlying.find((q) => q.id === s.pilot); const f = fingers.get(grip.id);
