@@ -117,6 +117,10 @@ The fields are listed in `js/sim/weapons/index.js`; `lib.js`, `plane.js`, `foam.
 
 `node tools/weapon.cjs <weapon> [angle] [power] [dx dy]` fires it in the real game and saves a strip of pictures.
 
+Guns and bombs are painted with `paint.js` (`steel`, `wood`, `brass`, `bomb`), so that they look like one set. `sim.trace` finds what a bullet meets,
+`sim.hitscan` is one ordinary shot and `sim.strike` damages whatever was met. Shots carry their weapon's id in `w`: `js/sound.js` and `js/gfx/effects.js`
+choose the bang and the muzzle flash by it. Gas clouds are in `sim.s.gas`; `sim.stepGas` hurts, moves and thins them after each turn.
+
 ## Rules for both
 
 State lives in `sim.s` and must survive `JSON.parse(JSON.stringify())`. Functions, `undefined` and `NaN` must not go in.

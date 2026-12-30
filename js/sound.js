@@ -34,9 +34,22 @@ export const SFX = {
   fx: (e) => { if (e.sfx && e.sfx !== 'fx') SFX[e.sfx]?.(e); }, boing: () => tone(180, 640, 0.22, 'sine', 0.35), coat: () => hiss(900, 300, 0.12, 0.2),
   ignite: () => hiss(400, 2400, 0.5, 0.35, 'bandpass'), burn: () => hiss(3000, 900, 0.25, 0.3, 'bandpass'), puff: () => tone(200, 500, 0.12, 'sine', 0.2),
   foam: () => { hiss(2400, 900, 0.05, 0.4, 'bandpass'); tone(500, 900, 0.05, 'square', 0.07); }, toast: () => { tone(1300, 1300, 0.12, 'triangle', 0.25); hiss(600, 2600, 0.25, 0.25, 'bandpass'); },
-  boom: (e) => { const k = Math.min(1.5, (e.r || 40) / 50); hiss(1800, 60, 0.5 + 0.4 * k, 0.55 + 0.2 * k); tone(130, 32, 0.45 * k + 0.2, 'sine', 0.8); },
-  throw: () => { hiss(500, 2600, 0.22, 0.25, 'bandpass'); tone(260, 520, 0.12, 'triangle', 0.15); },
-  shot: () => { hiss(4000, 500, 0.09, 0.4); tone(700, 180, 0.08, 'square', 0.12); },
+  boom: (e) => { const k = Math.min(1.5, (e.r || 40) / 50); hiss(1800, 60, 0.5 + 0.4 * k, 0.55 + 0.2 * k); tone(130, 32, 0.45 * k + 0.2, 'sine', 0.8); hiss(5200, 700, 0.07, 0.4); hiss(420, 70, 1.1 * k + 0.3, 0.22 * k, 'lowpass', 0.14); },
+  throw: (e) => {
+    if (e.w === 'mortar') { tone(210, 60, 0.2, 'sine', 0.8); hiss(900, 160, 0.16, 0.4); } else if (e.w === 'cannon' || e.w === 'broadside') { hiss(3000, 90, 0.5, 0.6); tone(120, 34, 0.4, 'sine', 0.8); } else if (e.w === 'bazooka' || e.w === 'homing') { hiss(3200, 300, 0.14, 0.5); tone(150, 60, 0.16, 'sine', 0.5); hiss(900, 2400, 0.6, 0.22, 'bandpass', 0.05); } else {
+      if (e.w === 'grenade' || e.w === 'walnut') tone(2400, 1900, 0.04, 'triangle', 0.12); hiss(500, 2200, 0.2, 0.22, 'bandpass', 0.03);
+    }
+  },
+  /** A crack, a thump and an echo. Heavier guns have more of each. */
+  shot: (e) => {
+    if (e.still) return; const k = { atrifle: 1.7, rifle: 1.3, shotgun: 1.5, pea: 1, sentry: 0.9 }[e.w] || 0.6;
+    hiss(7000, 900, 0.05 + 0.03 * k, 0.45 + 0.12 * k); hiss(1400, 160, 0.1 + 0.12 * k, 0.4 * k); tone(190, 45, 0.07 + 0.07 * k, 'sine', 0.55 * k);
+    if (k >= 1) { hiss(700, 120, 0.5 * k, 0.13 * k, 'lowpass', 0.09); hiss(1100, 300, 0.3 * k, 0.05 * k, 'bandpass', 0.24); }
+    if (e.w === 'shotgun') { hiss(2600, 1600, 0.05, 0.25, 'bandpass', 0.42); hiss(1900, 2800, 0.05, 0.25, 'bandpass', 0.54); } else if (e.w === 'rifle' || e.w === 'atrifle') { tone(1500, 1100, 0.03, 'square', 0.05, 0.5); tone(1100, 1500, 0.03, 'square', 0.05, 0.62); }
+    if (e.w === 'sentry') for (const at of [0.09, 0.18]) { hiss(6000, 700, 0.07, 0.4, 'lowpass', at); tone(180, 50, 0.09, 'sine', 0.4, at); }
+  },
+  jet: () => { hiss(500, 1500, 0.95, 0.5, 'bandpass'); hiss(260, 120, 1.1, 0.5); }, gas: () => { hiss(5200, 1800, 1.4, 0.22, 'bandpass'); tone(150, 90, 0.12, 'sine', 0.4); },
+  incoming: () => tone(2300, 420, 0.75, 'sine', 0.1), engine: () => { for (const f of [62, 66, 93]) tone(f, f * 0.86, 2.6, 'sawtooth', 0.07); }, shards: () => { for (let i = 0; i < 4; i++) tone(2600 + i * 500, 1500 + i * 260, 0.08, 'triangle', 0.05, 0.03 + i * 0.045); },
   collapse: (e) => { hiss(500, 70, 1.1 + Math.min(1, e.n / 14), 0.7); tone(70, 28, 1.2, 'sine', 0.6); for (let i = 0; i < 5; i++) hiss(1500, 300, 0.12, 0.35, 'bandpass', 0.1 + i * 0.16); },
   rubble: () => { hiss(900, 120, 0.35, 0.4); tone(90, 40, 0.2, 'sine', 0.4); },
   jump: () => tone(300, 620, 0.13, 'triangle', 0.2),

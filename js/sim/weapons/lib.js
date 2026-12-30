@@ -9,7 +9,8 @@ export function shell(sim, p) {
   const n = Math.ceil(len(p.vx, p.vy) / 3) || 1;
   for (let i = 0; i < n; i++) {
     p.x += p.vx / n; p.y += p.vy / n;
-    if (sim.T.solid(p.x, p.y) || sim.near(p, 3) || s.props.some((o) => p.age > 6 && len(o.x - p.x, o.y - p.y) < 13)) { sim.blow(p); return; }
+    const met = sim.near(p, 3); if (met && W.direct) sim.strike(met, W.direct, 0, 0);
+    if (sim.T.solid(p.x, p.y) || met || s.props.some((o) => p.age > 6 && len(o.x - p.x, o.y - p.y) < 13)) { sim.blow(p); return; }
   }
 }
 

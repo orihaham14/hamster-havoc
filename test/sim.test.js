@@ -36,7 +36,7 @@ function player(seed) {
   }, { used });
 }
 
-const used = new Set();
+const used = new Set(); let played = 0;
 for (const map of MAP_IDS) {
   test(`${map}: two devices agree on a full match, and a rejoin stays in step`, () => {
     const c = cfg(map, 77 + map.length, ['bigkitchen', 'cage', 'castle', 'meadow', 'canyon'].includes(map) ? 8 : 4);
@@ -58,14 +58,19 @@ for (const map of MAP_IDS) {
       }
       for (const h of a.s.hams) assert.ok(Number.isFinite(h.x + h.y + h.vx + h.vy));
     }
-    p.used.forEach((w) => used.add(w));
+    p.used.forEach((w) => used.add(w)); played++;
     assert.equal(a.s.phase, 'over', 'match ends');
     console.log(`  ${map}: ${a.s.turn} turns, ${a.s.round} rounds, ${(ticks / 3600).toFixed(1)} min, winner ${a.s.winner}, save ${JSON.stringify(a.s).length} bytes`);
   });
 }
-test('every weapon was used across the matches', () => {
+test('every weapon works: the few that chance left out of the matches are fired here', () => {
   const all = Object.keys(WEAPONS).filter((w) => !used.has(w) && !WEAPONS[w].hidden);
-  assert.deepEqual(all, []);
+  assert.ok(all.length < 6 || played < MAP_IDS.length, `never used: ${all}`);
+  for (const w of all) {
+    const { sim, s, h } = lab(w); s.round = 9; h.role = Object.keys(ROLES).find((q) => ROLES[q].sig === w) || 'gunner'; h.hp = 50; s.digs = 5; const foe = s.hams.find((o) => o.team !== h.team); foe.x = h.x + 60;
+    const twin = new Sim(cfg('bigkitchen', 4), JSON.parse(JSON.stringify(sim.save()))); assert.ok(sim.canUse(w), w); const before = sim.hash();
+    const shot = ['f', 300, 60, 2, Math.round(h.x + 60), Math.round(h.y - 4)]; for (const m of [sim, twin]) { m.step([shot]); run(m, 700); } assert.notEqual(sim.hash(), before, w); assert.equal(sim.hash(), twin.hash(), w);
+  }
 });
 test('junk commands from the network are harmless', () => {
   const s = new Sim(cfg('meadow', 5));
@@ -84,7 +89,7 @@ function lab(item) {
   Object.assign(h, { x: X(2250), y: 1528, ground: true, items: [item], role: 'gunner' }); s.weapon = item;
   return { sim, s, h };
 }
-test('a paper plane turns toward the finger, and popping it hands the clock back', () => {
+test('a flying bomb turns toward the finger, and popping it hands the clock back', () => {
   const { sim, s } = lab('plane');
   sim.step([['f', 100, 100, 3, 0, 0]]); assert.ok(s.pilot);
   sim.step([['t', 450]]); run(sim, 12);
@@ -107,6 +112,36 @@ test('fire hurts once per turn and goes out', () => {
   run(sim, 120); assert.equal(foe.hp, foe.max - 15);
   for (let i = 0; i < 4; i++) { sim.step([['e']]); while (s.phase === 'settle') sim.step(); }
   assert.equal(s.flames.length, 0);
+});
+/** Puts one enemy `far` px to the right of the active hamster, everyone else out of the way. */
+function duel(item, far) { const q = lab(item); const foe = q.s.hams.find((o) => o.team !== q.h.team); foe.x = q.h.x + far; Object.assign(foe, { hp: 100, max: 100, role: 'gunner' }); return { ...q, foe }; }
+const lost = (item, far, a = 0, n = 200) => { const { sim, foe } = duel(item, far); sim.step([['f', a, 100, 3, 0, 0]]); run(sim, n); return 100 - foe.hp; };
+test('a shotgun is strong up close and weak from afar, a flamethrower does not reach far', () => {
+  const near = lost('shotgun', 50); const far = lost('shotgun', 240); assert.ok(near > 38 && near <= 54, `${near}`); assert.ok(far > 0 && far < 30, `${far}`);
+  assert.ok(lost('flamer', 70) > 35); assert.equal(lost('flamer', 260), 0);
+});
+test('an anti-tank bullet goes through a wall, and a revolver bullet does not', () => {
+  const wall = (item) => { const { sim, h, foe } = duel(item, 160); sim.T.rect(h.x + 60, h.y - 60, 50, 70, 1); sim.step([['f', 0, 100, 3, 0, 0]]); return 100 - foe.hp; };
+  assert.equal(wall('atrifle'), 36); assert.equal(wall('pea'), 0);
+});
+test('a shot at the head with the sniper rifle hurts more', () => { const shoot = (up) => { const { sim, s, h, foe } = duel('rifle', 200); s.hams[h.id].role = 'sniper'; foe.y = 1528 + up; sim.step([['f', 0, 100, 3, 0, 0]]); return 100 - foe.hp; }; assert.equal(shoot(0), 42); assert.equal(shoot(5), 58); });
+test('shrapnel hurts in the open and not behind a wall', () => {
+  const at = (wall) => { const { sim, h, foe } = duel('grenade', 400); if (wall) sim.T.rect(foe.x - 60, 1440, 20, 100, 1); const p = sim.launch(h, 'grenade', { x: foe.x - 105, y: 1530, vx: 0, vy: 0, fuse: 2 }); run(sim, 5); assert.ok(p.gone); return 100 - foe.hp; };
+  assert.equal(at(false), 8); assert.equal(at(true), 0);
+});
+test('gas hurts after each of the next three turns, drifts with the wind, and stays outside vehicles', () => {
+  const { sim, s, h, foe } = duel('gas', 300); s.phase = 'play'; s.winds = [5, 5, 5, 5]; s.crates = []; sim.launch(h, 'gas', { x: foe.x, y: 1500, vx: 0, vy: 2, fuse: 0 }); run(sim, 40);
+  assert.equal(foe.hp, 90); const x = s.gas[0].x; const seen = [];
+  for (let i = 0; i < 4; i++) { sim.step([['e']]); while (s.phase === 'settle') sim.step(); seen.push(100 - foe.hp); }
+  assert.deepEqual(seen.slice(0, 2), [10, 20]); assert.ok(seen[3] <= 40); assert.equal(s.gas.length, 0); assert.ok(x > 0);
+});
+test('an artillery barrage drops nine shells, and saving in the middle of it or of a burst changes nothing', () => {
+  for (const w of ['artillery', 'flamer', 'mortar', 'rain']) {
+    const { sim, s, h } = lab(w); s.round = 9; let booms = 0; sim.step([['f', 600, 70, 3, Math.round(h.x + 300), 1500]]); run(sim, 90); const twin = new Sim(cfg('bigkitchen', 4), JSON.parse(JSON.stringify(sim.save())));
+    for (const e of sim.takeEvents()) if (e.t === 'boom') booms++;
+    for (let i = 0; i < 700; i++) { sim.step(); twin.step(); for (const e of sim.takeEvents()) if (e.t === 'boom') booms++; }
+    assert.equal(sim.hash(), twin.hash(), w); if (w === 'artillery') assert.ok(booms >= 9, `${booms}`);
+  }
 });
 /** Lets the active hamster fall from x,y and returns the ticks until it stands (or drowns). */
 function drop(sim, x, y, vx, vy, tumble) {

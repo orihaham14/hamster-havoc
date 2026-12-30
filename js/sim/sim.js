@@ -41,7 +41,7 @@ export class Sim {
       moved: false, acted: false, locked: '', shots: 0, digs: 0, planks: 0, grabs: 0, weapon: 'bazooka', aim: 300, power: 0,
       inp: { m: 0, v: 0 }, hams: [], shotsFlying: [], props: [], crates: [], bowls: [], ops: [], burst: null, rope: null, drill: null, id: 1,
       flames: [], pops: [], foams: [], gear: [], cars: [], rammed: 0, pilot: 0, steer: -1, rides: 0, sentried: false, hazard: false,
-      stock: [{ ...STOCK }, { ...STOCK }], ride: null, map: {}, blds: this.town.fresh(), falls: [], cuts: [], loose: [], dust: 0,
+      stock: [{ ...STOCK }, { ...STOCK }], ride: null, map: {}, blds: this.town.fresh(), falls: [], cuts: [], loose: [], dust: 0, gas: [],
     };
     this.s = s;
     for (const g of this.map.gear || []) s.gear.push({ id: s.id++, ...g });
@@ -488,22 +488,55 @@ export class Sim {
     }
   }
 
-  /** A straight shot: hurts the first hamster or prop, or chips the ground. */
-  hitscan(h, a, range, dmg, hole, force) {
-    const dx = dcos(a); const dy = -dsin(a);
-    const x0 = h.x; const y0 = h.y - 3;
-    let d = h.in ? 34 : 12; let hit = null;
+  /** What a bullet meets: { hit: hamster, vehicle or prop, ground: it struck the ground, line: from and to, for the 'shot' event }. */
+  trace(h, a, range) {
+    const s = this.s; const dx = dcos(a); const dy = -dsin(a); const x0 = h.x; const y0 = h.y - 3;
+    let d = h.in ? 34 : 12; let hit = null; let ground = false; let x; let y;
     for (; d < range; d += 2) {
-      const x = x0 + dx * d; const y = y0 + dy * d;
-      const car = this.s.cars.find((c) => !c.gone && c.id !== h.in && len(c.x - x, c.y - y) < CARS[c.kind].r + 4);
-      if (car) { this.emit('shot', { x: x0 + dx * 16, y: y0 + dy * 16, x2: x, y2: y }); hitCar(this, car, dmg); return; }
-      hit = this.s.hams.find((o) => !o.dead && !o.in && o !== h && len(o.x - x, o.y - y) < R + 2) || this.s.props.find((o) => len(o.x - x, o.y - y) < 12);
-      if (hit || this.T.solid(x, y)) break;
+      x = x0 + dx * d; y = y0 + dy * d;
+      hit = s.cars.find((c) => !c.gone && c.id !== h.in && len(c.x - x, c.y - y) < CARS[c.kind].r + 4) || s.hams.find((o) => !o.dead && !o.in && o !== h && len(o.x - x, o.y - y) < R + 2) || s.props.find((o) => len(o.x - x, o.y - y) < 12) || null;
+      if (hit) break;
+      if (this.T.solid(x, y)) { ground = true; break; }
     }
-    const x = x0 + dx * d; const y = y0 + dy * d;
-    this.emit('shot', { x: x0 + dx * 16, y: y0 + dy * 16, x2: x, y2: y });
-    if (d >= range) return;
-    if (hit && hit.kind) { hit.hp -= dmg; if (hit.hp <= 0 && hit.kind !== 'sentry') hit.trig = hit.trig || 6; } else if (hit) { this.hurt(hit, dmg); this.push(hit, dx * force, dy * force - 1.2); } else if (hole) this.crater(x, y, hole);
+    return { hit, ground, line: { x: x0 + dx * 16, y: y0 + dy * 16, x2: x0 + dx * d, y2: y0 + dy * d } };
+  }
+  /** Damages a hamster, vehicle or prop. Only hamsters are pushed. */
+  strike(o, dmg, vx, vy) {
+    if (this.s.cars.includes(o)) hitCar(this, o, dmg);
+    else if (o.kind) { o.hp -= dmg; if (o.hp <= 0 && o.kind !== 'sentry') o.trig = o.trig || 6; } else { this.hurt(o, dmg); if (vx || vy) this.push(o, vx, vy); }
+  }
+  /** A straight shot: hurts the first hamster, vehicle or prop, or chips the ground. */
+  hitscan(h, a, range, dmg, hole, force, w) {
+    const { hit, ground, line } = this.trace(h, a, range); const head = WEAPONS[w]?.head;
+    this.emit('shot', { ...line, w });
+    if (hit && head && !hit.kind && line.y2 < hit.y - 6) { dmg += head; this.emit('fx', { x: hit.x, y: hit.y - 16, n: 6, col: ['#fff', '#ffd23f'], say: 'Headshot!' }); }
+    if (hit) this.strike(hit, dmg, dcos(a) * force, -dsin(a) * force - 1.2); else if (ground && hole) this.crater(line.x2, line.y2, hole);
+  }
+  /** One tick of a weapon that keeps firing. */
+  stepBurst(calm) {
+    const s = this.s; const b = s.burst; const h = s.hams[b.by]; const w = b.w || 'storm'; const W = WEAPONS[w];
+    if (h.dead) { s.burst = null; return; }
+    if (s.tick % (W.every || 5)) return;
+    if (W.spray) W.spray(this, h, b, calm); else this.hitscan(h, b.a + (calm ? 0 : rint(s, -45, 45)) + 3600, 560, W.dmg, 8, 1, w);
+    if (--b.n <= 0) s.burst = null;
+  }
+  /** Hurts everyone in a gas cloud. Returns whether there was anyone. */
+  choke(g) {
+    let any = false; const { r, dmg } = WEAPONS.gas;
+    for (const h of this.alive()) if (!h.in && len(h.x - g.x, h.y - g.y) < r) { this.hurt(h, dmg); any = true; }
+    return any;
+  }
+  /** After each turn: a cloud hurts, thins out, and drifts with the wind unless a wall is in the way. */
+  stepGas() {
+    const s = this.s; let any = false;
+    for (const g of s.gas) {
+      if (g.turn === s.turn) continue;
+      if (this.choke(g)) any = true;
+      g.ttl--; const to = this.wind * 3; const dir = Math.sign(to);
+      for (let i = 0; i < Math.abs(to) && !this.T.solid(g.x + dir * 12, g.y); i++) g.x += dir;
+    }
+    s.gas = s.gas.filter((g) => g.ttl > 0);
+    return any;
   }
 
   // ---- moving parts ------------------------------------------------------------
@@ -722,7 +755,7 @@ export class Sim {
       }
       if (!best) continue;
       any = true;
-      this.emit('shot', { x: p.x, y: p.y - 12, x2: best.x, y2: best.y });
+      for (const k of [0, -5, 5]) this.emit('shot', { x: p.x + (best.x > p.x ? 16 : -16), y: p.y - 7, x2: best.x + k, y2: best.y + k, w: 'sentry', still: k !== 0 });
       this.hurt(best, 18);
       this.push(best, best.x > p.x ? 1.6 : -1.6, -1.8);
     }
@@ -740,14 +773,7 @@ export class Sim {
     if (s.phase === 'play' || s.phase === 'retreat') if (--s.timer <= 0) this.settle();
     for (const c of s.cars.slice()) if (!c.gone) stepCar(this, c);
     for (const h of s.hams) this.stepHam(h);
-    if (s.burst) {
-      const b = s.burst; const h = s.hams[b.by];
-      if (h.dead) s.burst = null;
-      else if (s.tick % 5 === 0) {
-        this.hitscan(h, b.a + rint(s, -45, 45) + 3600, 560, WEAPONS[b.w || 'storm'].dmg, 8, 1);
-        if (--b.n <= 0) s.burst = null;
-      }
-    }
+    if (s.burst) this.stepBurst();
     // Shots added during the loop (cluster bits) start on the next tick.
     for (const p of s.shotsFlying.slice()) if (!p.gone) this.stepShot(p);
     for (const p of s.props.slice()) if (!p.gone) this.stepProp(p);
@@ -780,6 +806,7 @@ export class Sim {
       for (const h of this.alive()) if (h.hot && h.burnt !== s.turn) { this.burn(h); any = true; }
       for (const g of s.gear) if (GEAR[g.kind].between?.(this, g)) any = true;
       for (const p of s.props) if (WEAPONS[p.kind]?.turn?.(this, p)) any = true;
+      if (this.stepGas()) any = true;
       if (this.map.between?.(this)) any = true;
       if (any) { s.wait = 50; return; }
     }

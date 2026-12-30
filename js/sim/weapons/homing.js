@@ -1,19 +1,11 @@
 import { dsin, dcos, len } from '../core.js';
-import { INK, ell, poly, line } from '../../draw.js';
+import { bomb, ell, poly, INK } from './paint.js';
 
 const SPEED = 5;
 
-const hornet = (c, flap) => {
-  for (const [x, a] of [[-3, -0.5], [4, 0.4]]) ell(c, x, -9 - flap, 5, 8, 'rgba(255,255,255,.85)', INK, 1.2, a);
-  poly(c, [[-11, -2], [-19, 1], [-11, 4]], INK, null);
-  ell(c, -3, 1, 10, 8, '#ffc629', INK, 1.8);
-  for (const x of [-7, -1]) line(c, [[x, -5], [x, 7]], INK, 2.8);
-  ell(c, 9, -1, 6.5, 6.5, '#ffc629', INK, 1.8); ell(c, 11, -2, 2.2, 2.6, '#fff', INK, 1); ell(c, 12, -2, 1, 1.2, INK, null);
-  line(c, [[8, -6], [15, -10]], INK, 1.4);
-};
 export default {
-  name: 'Homing Hornet', kind: 'target', loot: 4, dmg: 40, r: 42, hideFuse: 1, button: 'Buzz!',
-  text: 'Tap a spot and an angry hornet buzzes up, turns around and dives for it. Walls can stop it.',
+  name: 'Homing Rocket', kind: 'target', loot: 4, dmg: 40, r: 42, hideFuse: 1, button: 'Launch',
+  text: 'Tap a spot and the rocket climbs, turns around and dives for it. Walls can stop it.',
   fire(sim, h, { tx, ty, spend, act }) {
     const y = sim.T.fits(h.x, h.y - 18, 4) ? h.y - 18 : h.y - 3;
     const p = sim.launch(h, 'homing', { x: h.x, y, vx: 0, vy: -SPEED, fuse: 360 });
@@ -37,9 +29,8 @@ export default {
     }
     if (p.age % 14 === 0) sim.emit('tick', { x: p.x, y: p.y });
   },
-  icon(c) { hornet(c, 0); },
+  icon(c) { c.save(); c.rotate(-0.6); c.scale(1.15, 1.15); bomb(c, 0, '#c5392c'); ell(c, 10.6, 0, 2, 2.4, '#ff5d3b', INK, 0.9); c.restore(); },
   draw(c, p, view) {
-    c.rotate(Math.atan2(p.vy, p.vx)); if (p.vx < 0) c.scale(1, -1);
-    hornet(c, Math.sin(view.time * 60) * 2);
+    c.rotate(Math.atan2(p.vy, p.vx)); poly(c, [[-13, -3], [-21 - Math.sin(view.time * 60) * 4, 0], [-13, 3]], '#ffd23f', '#ff5d3b', 1.4); bomb(c, 0, '#c5392c'); ell(c, 10.6, 0, 2, 2.4, '#ff5d3b', INK, 0.9);
   },
 };

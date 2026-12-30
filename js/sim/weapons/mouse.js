@@ -1,20 +1,17 @@
-import { INK, ell, poly, line, box } from '../../draw.js';
+import { steel, brass, stencil, box, ell, line, INK } from './paint.js';
 
 const R = 6;
 const SPEED = 2.4;
 
-const toy = (c, wind) => {
-  c.beginPath(); c.moveTo(-11, 3); c.bezierCurveTo(-22, 6, -13, -6, -20, -6); c.strokeStyle = INK; c.lineWidth = 2.4; c.stroke();
-  ell(c, -1, 1, 13, 8, '#b9c4d2', INK, 1.8);
-  poly(c, [[7, -5], [18, 4], [8, 8]], '#b9c4d2', INK, 1.6); ell(c, 18, 4, 2.4, 2.4, '#ff7eb6', INK, 1);
-  ell(c, 5, -7, 5, 5.5, '#b9c4d2', INK, 1.6); ell(c, 5, -7, 2.4, 2.8, '#ff9ec6', null);
-  ell(c, 11, -1, 1.7, 2, INK, null);
-  box(c, -6, -13, 2.6, 7, 1, '#ffd23f', INK, 1); ell(c, -4.7, -14, 6 * Math.abs(wind) + 1, 3.4, '#ffd23f', INK, 1.4);
-  for (const x of [-7, 6]) { ell(c, x, 9, 4, 4, '#ff4b55', INK, 1.4); ell(c, x, 9, 1.2, 1.2, '#fff', null); }
+const crawler = (c, turn) => {
+  steel(c, -13, -9, 24, 9, 2, 2); steel(c, -8, -13, 12, 5, 1.5, 2); brass(c, 11, -7, 4, 5); stencil(c, -9, -4.6, 7);
+  box(c, -16, -1, 32, 10, 5, '#26221d', INK, 1.6); for (let i = 0; i < 7; i++) { const x = -13 + ((i * 4.4 + turn) % 29 + 29) % 29; box(c, x - 1, 7, 2.2, 2.6, 0.4, '#7a7266', null); box(c, -x - 1, -1.4, 2.2, 2, 0.4, '#5d564b', null); }
+  for (const x of [-10, -3.4, 3.4, 10]) { ell(c, x, 4, 3.1, 3.1, '#6e7450', INK, 1); ell(c, x, 4, 0.9, 0.9, '#c2bb93', null); }
+  line(c, [[-9, -13], [-12, -20]], INK, 1.2); ell(c, -12, -20, 1.4, 1.4, '#e2392f', INK, 0.8);
 };
 export default {
-  name: 'Wind-up Mouse', kind: 'aim', loot: 5, dmg: 48, r: 48, reach: 90, button: 'Release', trigger: 'Boom!',
-  text: 'A toy mouse that scurries along the ground and hops low walls. Tap Boom when it gets there.',
+  name: 'Crawler Mine', kind: 'aim', loot: 5, dmg: 48, r: 48, reach: 90, button: 'Release', trigger: 'Boom!',
+  text: 'A tiny tracked bomb that drives along the ground and climbs low walls. Tap Boom when it gets there.',
   fire(sim, h, { dx, spend, act }) {
     const x = h.x + (dx >= 0 ? 14 : -14);
     const clear = sim.T.fits(x, h.y - 2, R);
@@ -36,6 +33,6 @@ export default {
     const c = sim.fly(p, R, 0, 1);
     if (c && c.ny < -0.5) { p.ground = true; p.vx = p.vy = 0; }
   },
-  icon(c) { toy(c, 1); },
-  draw(c, p, view) { c.translate(0, -5); c.scale(p.dir, 1); toy(c, Math.cos(view.time * 14)); },
+  icon(c) { c.save(); c.translate(0, 3); crawler(c, 0); c.restore(); },
+  draw(c, p) { c.translate(0, -5); c.scale(p.dir * 0.85, 0.85); crawler(c, p.x * p.dir); },
 };

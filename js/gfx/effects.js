@@ -93,6 +93,14 @@ function ember(fx, x, y, life) {
   P[k + E.GRAV] = -0.004; P[k + E.DRAG] = 0.96; P[k + E.FLAGS] = E.WINDY; P[k + E.KIND] = E.FLICKER; P[k + E.LAYER] = 2;
 }
 
+/** Fire and smoke out of a barrel that points along dx, dy. */
+function muzzle(fx, x, y, dx, dy, k) {
+  glow(fx, x, y, 13 * k, 26 * k, 6, FLASH, 0.9);
+  for (let i = 0; i < 5; i++) { const v = rand(2.5, 8) * k; const u = rand(-0.28, 0.28); lick(fx, x + dx * i * 3 * k, y + dy * i * 3 * k, (dx - dy * u) * v, (dy + dx * u) * v, rand(5, 9), rand(4, 8) * k, i < 3 ? F_IN : F_MID); }
+  for (let i = fx.count(5 * k); i > 0; i--) { const v = rand(0.5, 4) * k; const u = rand(-0.35, 0.35); const n = smoke(fx, x, y, (dx - dy * u) * v, (dy + dx * u) * v - 0.15, rand(34, 70), 3 * k, rand(9, 16) * k, [0.5, 0.47, 0.43], 0.45, 1); fx.P[n + E.DRAG] = 0.9; }
+  sparks(fx, 4 * k, x + dx * 6, y + dy * 6, 0.5, 2.5, SPARKS, 0.3);
+}
+
 // ---- the ground ---------------------------------------------------------------
 
 /** Colour of the ground at a spot, or null in the air. */
@@ -199,7 +207,19 @@ const EVENTS = {
   build(fx, e, view) { dust(fx, view.sim, e.x, e.y + 11, 8, 2); scatter(fx, 8, E.STAR, e.x, e.y - 6, 16, 0.3, 1.5, [PALE, GOLD], 6, 30); },
   beep(fx, e) { glow(fx, e.x, e.y - 4, 8, 22, 16, RED, 0.8); ring(fx, e.x, e.y - 2, 5, 34, 26, RED, 0.6); light(fx, e.x, e.y - 8, 90, [1, 0.12, 0.08], 1.4, 20); },
   puff(fx, e) { for (let i = fx.count(5); i > 0; i--) smoke(fx, e.x + rand(-6, 6), e.y + rand(-6, 6), rand(-1, 1), rand(-1, 0.4), rand(20, 36), 5, 14, CLOUD, 0.5, 1); scatter(fx, 3, E.FLUFF, e.x, e.y, 5, 0.4, 1.6, [[0.55, 0.6, 0.68]], 5, 50, 0.04, 0.6, 1); },
-  throw(fx, e) { if (e.x !== undefined) ring(fx, e.x, e.y - 4, 6, 24, 12, WHITE, 0.45, 0.8); },
+throw(fx, e, view) {
+    if (e.x === undefined) return; const gun = { bazooka: 1, mortar: 0.8, cannon: 1.6, broadside: 1.4 }[e.w];
+    if (!gun) { ring(fx, e.x, e.y - 4, 6, 24, 12, WHITE, 0.45, 0.8); return; }
+    const a = (view.sim.s.burst?.a ?? view.sim.s.aim) * Math.PI / 1800; const dx = Math.cos(a); const dy = -Math.sin(a); const far = { cannon: 40, broadside: 34, mortar: 2 }[e.w] ?? 18;
+    muzzle(fx, e.x + dx * far, e.y - 3 + dy * far, dx, dy, gun); if (e.w === 'bazooka') muzzle(fx, e.x - dx * 14, e.y - 3 - dy * 14, -dx, -dy, 1.3); // the blast out of the back
+  },
+  gas(fx, e) {
+    fx.mute = true; ring(fx, e.x, e.y, 10, e.r * 1.1, 26, [0.9, 1.1, 0.2], 0.5);
+    for (let i = fx.count(26); i > 0; i--) { const a = rand(0, 6.3); const v = rand(0.5, 5); smoke(fx, e.x, e.y, Math.cos(a) * v, Math.sin(a) * v * 0.7, rand(50, 110), 10, rand(26, 44), pick([[0.42, 0.48, 0.05], [0.3, 0.36, 0.04]]), 0.5, 1); }
+  },
+  shards(fx, e) {
+    for (let i = fx.count(26); i > 0; i--) { const a = rand(0, 6.3); const v = rand(9, 15); const k = fx.add(E.STREAK, e.x, e.y, Math.cos(a) * v, Math.sin(a) * v, rand(9, 14), 2.4, 1, SPARKS, 1, 0.6); const P = fx.P; P[k + E.FLAGS] = E.HITS | E.ALONG; P[k + E.ASPECT] = 0.5; P[k + E.KIND] = E.SPARK; P[k + E.LAYER] = 2; }
+  },
   tube(fx, e) {
     fx.mute = true;
     for (const [x, y] of [[e.x, e.y], [e.x2, e.y2]]) { glow(fx, x, y, 18, 36, 20, [1.6, 2.2, 3], 0.8); ring(fx, x, y, 6, 36, 22, AZURE); scatter(fx, 14, E.STAR, x, y, 8, 0.8, 3.2, [GOLD, PALE, [1.4, 2.6, 3]], 6.5, 34); light(fx, x, y, 140, LIGHT_BLUE, 1.6, 26); }
@@ -263,15 +283,17 @@ const EVENTS = {
   },
   splash(fx, e, view) { fx.mute = true; splash(fx, e.x, view.sim.s.water, view); },
   shot(fx, e) {
-    const dx = e.x2 - e.x; const dy = e.y2 - e.y; const d = Math.hypot(dx, dy) || 1; const turn = Math.atan2(dy, dx);
+    const dx = e.x2 - e.x; const dy = e.y2 - e.y; const d = Math.hypot(dx, dy) || 1; const turn = Math.atan2(dy, dx); const big = { atrifle: 1.9, rifle: 1.35, shotgun: 1.6, sentry: 0.9 }[e.w] || 0.85;
     // Tracer: a soft wide line with a white hot core.
-    for (const [w, col, alpha, life] of [[8, [1.6, 2.4, 0.5], 0.55, 18], [3.6, [6, 5.5, 2.4], 1, 13]]) {
-      const k = fx.add(E.STREAK, e.x + dx / 2, e.y + dy / 2, 0, 0, life, w, w * 0.4, col, alpha, 0.55); fx.P[k + E.ROT] = turn; fx.P[k + E.ASPECT] = Math.max(1, d / 2 / w); fx.P[k + E.LAYER] = 2; fx.P[k + E.KIND] = E.SPARK;
+    for (const [w, col, alpha, life] of [[6 * big, [2.6, 1.3, 0.3], 0.45, 14], [2.4 * big, [6, 5, 2.4], 1, 9]]) {
+      const w1 = e.w === 'shotgun' ? w * 0.5 : w; const k = fx.add(E.STREAK, e.x + dx / 2, e.y + dy / 2, 0, 0, life, w1, w1 * 0.4, col, alpha, 0.55); fx.P[k + E.ROT] = turn; fx.P[k + E.ASPECT] = Math.max(1, d / 2 / w1); fx.P[k + E.LAYER] = 2; fx.P[k + E.KIND] = E.SPARK;
     }
-    glow(fx, e.x, e.y, 12, 22, 7, FLASH, 0.9); smoke(fx, e.x, e.y, (dx / d) * 0.8, -0.3, 30, 4, 11, STEAM, 0.45, 1);
-    glow(fx, e.x2, e.y2, 8, 18, 9, FLASH, 0.9); sparks(fx, 10, e.x2, e.y2, 1, 4.5, [6, 5, 1.6], 1);
-    scatter(fx, 5, E.LEAF, e.x2, e.y2, 3, 0.6, 2.2, [css('#7ed957'), css('#d8c060')], 3.2, 40, 0.09, 1.2, 0.6);
-    light(fx, e.x, e.y, 110, LIGHT_WHITE, 1.6, 10); light(fx, e.x2, e.y2, 90, LIGHT_GOLD, 1.3, 14);
+    glow(fx, e.x2, e.y2, 6, 14, 8, FLASH, 0.8); sparks(fx, e.still ? 4 : 9, e.x2, e.y2, 1, 4.5, SPARKS, 1); smoke(fx, e.x2, e.y2, rand(-0.4, 0.4), -0.5, rand(26, 44), 3, 10, [0.42, 0.36, 0.3], 0.45, 1);
+    if (e.still) return;
+    muzzle(fx, e.x, e.y, dx / d, dy / d, big);
+    // The empty case.
+    const k = fx.add(E.BIT, e.x - (dx / d) * 10, e.y - 3, -Math.sign(dx || 1) * rand(0.8, 1.8), rand(-3.2, -2), 90, 2.2 * Math.sqrt(big), 2.2, [1.5, 0.95, 0.25]); const P = fx.P; P[k + E.GRAV] = 0.18; P[k + E.FLAGS] = E.HITS | E.SINKS; P[k + E.LIT] = 0.5; P[k + E.SPIN] = 0.4;
+    light(fx, e.x, e.y, 110 * big, LIGHT_WHITE, 1.6, 10); light(fx, e.x2, e.y2, 80, LIGHT_GOLD, 1.1, 12);
   },
   cloud(fx, e) {
     fx.mute = true; ring(fx, e.x, e.y, e.r * 0.2, e.r * 1.2, 34, MINT, 0.7);
@@ -376,9 +398,23 @@ function shots(fx, R, f, s, time) {
       lick(fx, p.x + rand(-2, 2), p.y - 9, -p.vx * 0.1, -0.6, rand(9, 16), rand(3, 5.5));
     } else if (w === 'bit') {
       along(8, 4, (x, y) => smoke(fx, x, y, 0, 0, rand(16, 30), 2, 6, SMOKE, 0.4));
+    } else if (w === 'flamer') {
+      const k = 1 - p.fuse / 24; const size = 5 + k * 13;
+      fx.sprite(E.GLOW, p.x, p.y, size * 2.4, size * 2.2, 0, WARM, 0.35, 0); fx.sprite(E.PUFF + (p.id % 4), p.x, p.y, size, size * 0.85, p.id + fx.time * 5, k < 0.4 ? F_IN : F_MID, 0.95 - k * 0.3, 0.6);
+      for (let i = often(fx, 0.8, f); i > 0; i--) lick(fx, p.x + rand(-4, 4), p.y + rand(-4, 4), p.vx * 0.4, p.vy * 0.4 - 0.5, rand(10, 22), size * rand(0.5, 0.9), pick([F_MID, F_MID, F_OUT, F_IN]));
+      if (k > 0.5 && often(fx, 0.12, f)) smoke(fx, p.x, p.y - 6, p.vx * 0.2, -1, rand(50, 90), 6, rand(18, 28), DARK, 0.4); if (lit++ < 2) R.light(p.x, p.y, 190, LIGHT_WARM, 1.6);
+    } else if (w === 'artillery') {
+      if (p.flare) {
+        fx.sprite(E.GLOW, p.x, p.y - 8, 26, 26, 0, RED, 0.7 + 0.2 * Math.sin(fx.time * 31), 0.2); fx.sprite(E.STAR, p.x, p.y - 8, 13, 13, fx.time * 7, [6, 1.6, 1], 1, 0.4); if (lit++ < 2) R.light(p.x, p.y - 10, 190, [1, 0.15, 0.08], 1.7);
+        if (often(fx, 0.4, f)) { const k = smoke(fx, p.x + rand(-2, 2), p.y - 14, rand(-0.2, 0.2), rand(-1.6, -0.9), rand(80, 140), 4, rand(16, 26), [0.75, 0.07, 0.05], 0.5); fx.P[k + E.DRAG] = 0.985; }
+      } else { along(7, 10, (x, y) => smoke(fx, x, y, 0, 0, rand(24, 44), 3, 9, STEAM, 0.45)); }
+    } else if (w === 'mortar') {
+      along(8, 9, (x, y) => smoke(fx, x, y, 0, 0, rand(20, 36), 2, 6, CLOUD, 0.45));
+    } else if (w === 'homing') {
+      along(5, 12, (x, y) => smoke(fx, x, y, 0, 0, rand(34, 60), 3.5, rand(9, 13), CLOUD, 0.6)); fx.sprite(E.GLOW, p.x - ux * 14, p.y - uy * 14, 15, 15, 0, WARM, 0.7, 0.15);
     } else if (w === 'airstrike' && !p.bird) {
       along(9, 8, (x, y) => smoke(fx, x, y, 0, 0, rand(20, 34), 2.5, 7, CLOUD, 0.45));
-    } else if (w === 'rain' && speed > 2) {
+    } else if (w === 'rain' && !p.ship) {
       along(12, 8, (x, y) => smoke(fx, x, y, 0, 0, rand(14, 24), 2, 5, CLOUD, 0.3));
     } else if (w === 'plane') {
       along(5, 12, (x, y) => smoke(fx, x, y, 0, 0, rand(20, 34), 1.6, 4.5, CLOUD, 0.55));
