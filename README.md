@@ -86,6 +86,17 @@ Falling far hurts. Ramps up to about 60 degrees work if the surface is smooth.
 
 `node tools/map.cjs <map> [seed] [out.png] [x y w h]` draws a map and marks the places nobody can walk to.
 
+## Wide maps and buildings
+
+Every map file describes its old, narrower map. `FRONTS` in `js/sim/maps/index.js` lists where each one is pulled apart
+(`cuts`), and `js/sim/maps/wide.js` fills the gap with ground, shell holes, a lake or buildings. Its header explains every field.
+Code of a map that needs the final position of something uses `sim.map.X(oldX)`. Keep maps under 8192 wide.
+
+`js/sim/buildings.js` builds houses, flats, works and bunkers out of panels: walls, floors, stairs, roofs, chimneys. A panel falls
+when too little of it is left, when what carries it falls, or when a wall has no floor left to hold it. Falling pieces hurt (9 each,
+27 at most per hamster and turn) and turn into heaps of rubble. `sim.s.blds` says which panels stand and `sim.s.falls` holds the
+pieces in the air. `js/rooms.js` paints the rooms and the falling pieces.
+
 ## Making a weapon
 
 The fields are listed in `js/sim/weapons/index.js`; `lib.js`, `plane.js`, `foam.js` and `chili.js` are good examples.

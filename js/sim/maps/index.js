@@ -48,7 +48,7 @@ const FRONTS = {
   moon: { cuts: [{ at: 660, w: 1100, y: 1300, lots: [works([2, 3], 3), bunker(2)] }, { at: 2985, w: 1100, y: 1300, lots: [flats([2, 3, 2]), bunker(2)] }] },
   caves: { cuts: [{ at: 1250, w: 1200, y: 1050, skip: [4, 5, 6], span: [130, 1070], land: cavern(1050, 440), lots: [flats([2, 3]), house([2, 2, 1])] }, { at: 3325, w: 1200, y: 1050, skip: [4, 5, 6], span: [130, 1070], land: cavern(1050, 440), lots: [flats([2, 3, 1]), bunker(2)] }] },
   pond: { cuts: [{ at: 225, w: 1100, y: 540, lots: [house([2, 2]), works([2, 3, 1], 2)] }, { at: 1200, w: 400, flat: true }, { at: 4548, w: 1100, y: 600, lots: [flats([3, 2, 3]), bunker(2)] }] },
-  volcano: { cuts: [{ at: 130, w: 1150, art: -30, y: 1516, lots: [house([2, 3]), bunker(3)] }, { at: 4470, w: 1150, art: -30, y: 1516, lots: [works([1, 2, 2], 2), flats([3, 2])] }] },
+  volcano: { cuts: [{ at: 165, w: 1150, art: -30, y: 1516, lots: [house([2, 3]), bunker(3)] }, { at: 4435, w: 1150, art: -30, y: 1516, lots: [works([1, 2, 2], 2), flats([3, 2])] }] },
   castle: { cuts: [{ at: 1010, w: 1220, art: -30, y: 1378, lake: { water: 800, v: 8 } }, { at: 3225, w: 1150, y: 1376, lots: [house([2, 3, 2]), bunker(2)] }] },
   cage: { cuts: [{ at: 1900, w: 1100, y: 1480, lots: [flats([3, 2]), works([1, 2, 2], 1)] }, { at: 2730, w: 1100, y: 1480, lots: [house([2, 2, 1]), flats([2, 3])] }] },
   isles: { cuts: [{ at: 1890, w: 850, y: 1310, lots: [house([2, 1]), flats([2, 2])] }, { at: 2085, w: 750 }, { at: 3110, w: 850, y: 1310, lots: [works([1, 2], 2), house([2, 2])] }] },

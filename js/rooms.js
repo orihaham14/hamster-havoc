@@ -62,7 +62,7 @@ export function paintRooms(c, view) {
   view.rooms.list.forEach((q, i) => { if (q.l > x + h || q.l + q.w < x - h) return; const b = view.rooms.get(i); c.drawImage(b.cv, b.l, b.t, b.w, b.h); });
 }
 
-const LOOK = { 23: ['#a4614a', '#c08a70', '#6f3f30'], 24: ['#9a958a', '#bbb6aa', '#6a665d'], 25: ['#94483a', '#b86a58', '#5e2c23'], 27: ['#7d5a3c', '#a98058', '#4e3724'] };
+const LOOK = { 23: ['#a4614a', '#c08a70', '#6f3f30'], 24: ['#9a958a', '#bbb6aa', '#6a665d'], 25: ['#7c4335', '#9c6352', '#4e271f'], 27: ['#7d5a3c', '#a98058', '#4e3724'] };
 /** Pieces of buildings on their way down, each cracked in a few parts that turn as they fall. */
 export function paintFalling(c, view) {
   const { s, town } = view.sim;

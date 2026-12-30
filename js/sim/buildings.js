@@ -28,7 +28,7 @@ export function plan(spec) {
       const wx = j === n ? x + n * BAY : x + j * BAY; const outer = k >= l || k >= r; const w = outer ? wide : WALL; const h = y0 - yt;
       const terrace = outer && k > 0 && j > 0 && j < n; // leads out onto the roof of the lower part
       const cut = !outer || k === 0 || terrace ? [y0 - DOOR, DOOR] : [y0 - 74, 46];
-      walls[`${k},${j}`] = add({ x: wx, y: yt, w, h, lv: k * 2, on: k ? [walls[`${k - 1},${j}`]] : [], ground: !k, draw: [[wx, yt, w, cut[0] - yt, wallV], [wx, cut[0] + cut[1], w, y0 - cut[0] - cut[1], wallV]] });
+      walls[`${k},${j}`] = add({ wall: 1, x: wx, y: yt, w, h, lv: k * 2, on: k ? [walls[`${k - 1},${j}`]] : [], ground: !k, draw: [[wx, yt, w, cut[0] - yt, wallV], [wx, cut[0] + cut[1], w, y0 - cut[0] - cut[1], wallV]] });
     }
     // One stair per storey, swapping sides. Its foot hangs, so that one can walk under it.
     const open = []; for (let i = 0; i < n; i++) if (f[i] > k) open.push(i);
@@ -62,6 +62,8 @@ export function plan(spec) {
     let i = f.indexOf(top); if (spec.flip) i = f.lastIndexOf(top); const cx = x + i * BAY + (spec.flip ? BAY - 34 : 8); const base = y - top * STOREY; let on = [slabs[`${top - 1},${i}`]];
     for (let q = 0; q < spec.chimney; q++) { const w = 40 - q * 3; on = [add({ x: cx + q * 1.5 | 0, y: base - (q + 1) * 64, w, h: 64, lv: top * 2 + q, on, draw: [[cx + q * 1.5 | 0, base - (q + 1) * 64, w, 64, BRICKS], [(cx + q * 1.5 | 0) - 3, base - (q + 1) * 64, w + 6, 8, CONCRETE]] })]; }
   }
+  // The upper part of a wall hangs above its doorway, so it goes when no floor above holds it any more.
+  P.forEach((p, k) => { if (p.wall) p.held = P.flatMap((q, i) => (q.room && q.on.includes(k) ? [i] : [])); });
   return P;
 }
 /** The ground a building covers: [left, top, right, bottom]. */
@@ -105,7 +107,7 @@ export class Town {
     for (let more = true; more;) {
       more = false;
       P.forEach((p, k) => {
-        if (!b.up[k] || !(weak[k] || p.on.some((q) => !b.up[q]))) return;
+        if (!b.up[k] || !(weak[k] || p.on.some((q) => !b.up[q]) || (p.held?.length && p.held.every((q) => !b.up[q])))) return;
         b.up[k] = 0; more = true; fell++;
         s.falls.push({ b: i, p: k, t: 1 + p.lv * 6, x: Math.round(p.x), y: Math.round(p.y), w: Math.round(p.w), h: Math.round(p.h), vy: 0, hit: [] });
       });
@@ -122,7 +124,10 @@ export class Town {
     for (const f of s.falls) {
       if (f.t > 0) {
         if (--f.t) continue;
-        sim.change(['w', f.x, f.y, f.w, f.h]); sim.emit('clear', { x: f.x, y: f.y, w: f.w, h: f.h });
+        const p = this.plans[f.b][f.p]; const m = p.slope || p.ramp ? 9 : 0; // sloping pieces have round ends
+        sim.change(['w', f.x - m, f.y - (p.slope ? m : 0), f.w + m * 2, f.h]);
+        if (p.slope) { const [ax, ay, bx, by] = p.slope; const low = Math.max(ay, by); sim.change(['w', Math.round(ay > by ? ax - 9 : bx - 26), Math.round(low - 10), 35, 30]); } // the eaves
+        sim.emit('clear', { x: f.x - m, y: f.y - m, w: f.w + m * 2, h: f.h + m * 2 + 14 });
         sim.emit('breakup', { x: f.x + f.w / 2, y: f.y + f.h / 2, w: f.w, h: f.h });
       }
       f.vy = Math.min(9, f.vy + sim.gravity * 1.3); let land = false;
