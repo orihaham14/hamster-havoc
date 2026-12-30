@@ -7,6 +7,7 @@ const L = (sun, power, sunCol, shade, sky, ground, rain = 0) => ({ sun, power, s
 export const LOOKS = {
   bigkitchen: L([-0.45, -0.7, 0.6], 2.0, '#ffe2b0', 0.6, '#cfd6e6', '#8a6a50'),
   fort: L([0.4, -0.7, 0.6], 2.0, '#b0c0ff', 0.7, '#9a90d8', '#80607c'),
+  trenches: L([-0.5, -0.65, 0.6], 2.1, '#ffe6be', 0.65, '#a0aab0', '#6a5a44', 0.7),
   meadow: L([-0.5, -0.75, 0.55], 2.5, '#fff0c8', 0.65, '#a8cdf0', '#6a7a48'),
   peaks: L([0.6, -0.5, 0.55], 2.4, '#ffc890', 0.7, '#b8a8e8', '#7a80b0', 0.7),
   canyon: L([0.5, -0.7, 0.55], 2.6, '#ffe6b0', 0.7, '#a8d0e0', '#a06848'),

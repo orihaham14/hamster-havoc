@@ -14,7 +14,7 @@ const R = RULES.radius;
  * reconnects); the terrain is rebuilt from the map seed plus `s.ops`.
  */
 export class Sim {
-  /** cfg: {map, seed, size, time, teams:[{name, roles:[]},{…}]} */
+  /** cfg: {map, seed, size, time, close (only for the camera), teams:[{name, roles:[]},{…}]} */
   constructor(cfg, saved) {
     this.cfg = cfg;
     this.map = MAPS[cfg.map];

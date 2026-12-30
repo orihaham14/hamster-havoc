@@ -38,6 +38,7 @@ h1{margin:0;font:400 clamp(60px,12.5vw,168px)/.84 var(--game);color:#fff;-webkit
 .step{display:flex;align-items:center}.step b{width:52px;text-align:center;font-size:28px;font-weight:400}.step button{width:46px;height:46px;font-size:26px;line-height:1}
 .maps{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(150px,19vw,220px);gap:12px;overflow-x:auto;padding:4px 4px 12px;scroll-snap-type:x proximity}
 .map{scroll-snap-align:start;padding:0;overflow:hidden;font-size:17px;text-align:left;background:#fff}
+.map .any{display:grid;place-items:center;width:100%;aspect-ratio:2/1;background:var(--red);color:#fff;font-size:64px;line-height:1;border-bottom:3px solid var(--ink)}
 .map img,.map i{display:block;width:100%;aspect-ratio:2/1;object-fit:cover;background:#9fd2ff;border-bottom:3px solid var(--ink)}
 .map{position:relative}.map span{display:block;padding:5px 10px}.map em{position:absolute;top:6px;left:6px;background:var(--red);color:#fff;font-style:normal;font-size:14px;border:2px solid var(--ink);border-radius:8px;padding:0 7px}
 #map-text{margin:0 0 4px}

@@ -35,7 +35,7 @@ messages there, so nothing private may be sent. `window.HH_RELAYS` replaces the 
 | `js/sim/rules.js`, `js/sim/data.js` | Game-wide numbers, and roles |
 | `js/match.js`, `js/net.js` | Keeping two tablets in step |
 | `js/view.js`, `js/art.js`, `js/sound.js` | Painting of characters, props and maps, and sound |
-| `js/camera.js` | The close-up camera setting, and shakes and rattles. Kept on each tablet, never sent |
+| `js/camera.js` | The close-up camera (`cfg.close`, a room setting) and shakes and rattles (chosen on each tablet) |
 | `js/gfx/` | The WebGL2 drawing on top of that: see below |
 | `js/main.js` | Screens, lobby and touch controls |
 | `tools/` | Pictures of a map, a weapon at work, or the finished look (`look.cjs`) |
@@ -98,6 +98,8 @@ when too little of it is left, when what carries it falls, or when a wall has no
 27 at most per hamster and turn) and turn into heaps of rubble. `sim.s.blds` says which panels stand and `sim.s.falls` holds the
 pieces in the air. `js/sim/loose.js` does the same for any other piece of a map: after each hole it follows what is around it,
 and whatever no longer hangs on the ground or on something big falls. `js/rooms.js` paints the rooms and the falling pieces.
+
+`trenches.js` is built at full width by itself: it exports its own `specs` and `plans` for the buildings, and raises them in `make`.
 
 ## Making a weapon
 

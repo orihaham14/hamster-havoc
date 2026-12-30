@@ -18,6 +18,8 @@ const MATS = {
   bigkitchen: [steel, enamel, M(ROCK, 0.3, 0.2), enamel, enamel, enamel, sponge, enamel, sponge, wood],
   // BOARD WALL WALL QUILT QUILT PILLOW BLOCK BOOK RULER CARD PILLOW
   fort: [wood, cloth, cloth, cloth, cloth, cloth, wood, plastic, wood, brick, cloth],
+  // BAG TIMBER STEEL FORT FORT TOOTH
+  trenches: [cloth, wood, M(METAL, 0.6, 0.5), M(ROCK, 0.8), M(ROCK, 0.8), M(ROCK, 0.75)],
   // WOOD_P BARK LEAF CLAY RED WHITE WICKER TIN STONE ORANGE STEM YELLOW DIRT ROOF SKIN BOARD
   meadow: [wood, bark, leaf, brick, enamel, enamel, cloth, steel, rock, plastic, leaf, plastic, soil, brick, cream, wood],
   // PLANK ROOF ROCK STONE SNOW LOG
@@ -46,7 +48,7 @@ const MATS = {
   donut: [brick, sponge, M(CREAM, 0.3), M(CREAM, 0.25), M(PLASTIC, 0.1), enamel, steel, gold, enamel, enamel, enamel, cream],
 };
 const OWN = {
-  castle: { 20: cream, 21: cloth }, sky: { 21: M(SNOW, 1) }, isles: { 21: sponge }, toadstool: { 21: M(PLASTIC, 0.25, 0, 0.1) }, donut: { 21: enamel },
+  trenches: { 22: M(SOIL, 0.25) }, castle: { 20: cream, 21: cloth }, sky: { 21: M(SNOW, 1) }, isles: { 21: sponge }, toadstool: { 21: M(PLASTIC, 0.25, 0, 0.1) }, donut: { 21: enamel },
 };
 
 /**
@@ -57,6 +59,7 @@ const G = (top, thick, soil, deep, at, { rough = 0.85, damp = 0, stones = 1, wal
 const GROUND = {
   bigkitchen: G(PLANK, 9, BRICK, BRICK, 120, { rough: 0.6, stones: 0 }),
   fort: G(FABRIC, 13, SOIL, ROCK, 110, { rough: 0.95, stones: 0.4 }),
+  trenches: G(SOIL, 14, SOIL, ROCK, 150, { damp: 0.8 }),
   meadow: G(LEAF, 17, SOIL, ROCK, 85),
   peaks: G(SNOW, 19, ROCK, ROCK, 110, { rough: 0.7, wall: '#7888b0' }),
   canyon: G(SAND, 13, SOIL, ROCK, 70),

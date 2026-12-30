@@ -5,7 +5,7 @@
 //   mud     colour of the churned top; mudness 0..1 how much lies on floors; pool 0..1 how many puddles
 //   top     colours of what still grows (or lies) on the ground
 //   fade    how much colour the paint of the map has lost; torn how many holes the backdrop has, above y = floor; row: where the ruins stand, if not on that floor
-//   water   colour of the water (null keeps the map's); look: changes to looks.js; mute: colour taken out of the whole picture; decor: number of things standing around; fires: burning drums
+//   water   colour of the water (null keeps the map's); look: changes to looks.js; mute: colour taken out of the whole picture; decor: number of things standing around; solid: leaves out painted wire and hedgehogs, as the map has real ones; fires: burning drums
 const STYLE = { brick: '#8a5542', plaster: '#b3a68e', stone: '#8d877c', wood: '#7a6046', bark: '#5a4c40', bag: '#a8916a', steel: '#6b5a50', town: true };
 const W = (o) => ({ cloud: 0.7, stars: 0, fire: 0.3, plume: 1, sun: null, haze: 0.5, mudness: 0.8, pool: 0.6, fade: 0.5, torn: 0.5, floor: 1200, water: null, look: {}, decor: 1, mute: 0, fires: 1, ...o, style: { ...STYLE, mud: o.mud, ...o.style } });
 export const WAR = {
@@ -13,6 +13,8 @@ export const WAR = {
   bigkitchen: W({ sky: ['#6e7b86', '#d9c4a0'], sun: [0.68, 0.62, '#ffdca4'], mud: '#5b4a38', top: ['#7a6a50', '#55452f'], fade: 0.42, pool: 0.45, floor: 1530, water: '#4d6a6c', look: { sunCol: '#ffd9a8', sky: '#a9b4c0' }, style: { plaster: '#c4b08a' } }),
   // night raid, searchlights and fires
   fort: W({ sky: ['#141a30', '#5a4048'], cloud: 0.62, stars: 0.5, fire: 0.9, sun: [0.3, 0.7, '#c4d0f0'], mud: '#4a3d34', top: ['#5c4c3a', '#3c3126'], mute: 0.3, fade: 0.55, floor: 1170, water: '#2b3a52', haze: 0.45 }),
+  // the Western Front: rain, mud and burning farms
+  trenches: W({ sky: ['#4f595d', '#cbb894'], cloud: 0.88, fire: 0.55, plume: 1.3, sun: [0.5, 0.6, '#ffe2ac'], mud: '#4f3d2b', top: ['#6b5c3c', '#463723'], mute: 0.08, fade: 0.25, mudness: 1, pool: 1, torn: 0, floor: 1170, water: '#4f5344', haze: 0.55, decor: 0.7, solid: 1, look: { rain: 0.7 } }),
   // the garden after the front came through: rain, mud, burnt lawn
   meadow: W({ sky: ['#56636c', '#c9bfa6'], cloud: 0.86, sun: [0.76, 0.6, '#ffe6b8'], mud: '#54412e', top: ['#6f7038', '#4a4526'], fade: 0.5, pool: 1, torn: 0.62, floor: 1236, water: '#5a5f4c', look: { sunCol: '#ffe2b4', power: 2.2, sky: '#a3b0b8', ground: '#6a5a44', rain: 0.5 }, decor: 1.3 }),
   // frozen mountain front

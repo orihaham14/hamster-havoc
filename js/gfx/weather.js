@@ -9,6 +9,7 @@ const W = (fog, mist, fall, tint, shaft, glow, dust, ash = null) => ({ fog, mist
 export const WEATHER = {
   bigkitchen: W(0.07, 0.06, 260, '#ffe6c4', 0.09, 0.5, D(0, '#fff0cc', 0.4, 2, 9)),
   fort: W(0.16, 0.14, 300, '#4a4480', 0.04, 1, D(0, '#c4ccff', 0.35, 2, 7)),
+  trenches: W(0.17, 0.3, 320, '#c4bda4', 0.05, 0.8, D(0, '#e8dcc0', 0.25, 3, 30)),
   meadow: W(0.11, 0.1, 280, '#cfeaff', 0.07, 0.4, D(0, '#ffe45c', 0.3, 5, 30, 1.3)),
   peaks: W(0.18, 0.28, 360, '#c8bcec', 0.07, 0.6, D(1, '#ffffff', 0.08, -4, 20)),
   canyon: W(0.13, 0.18, 320, '#ffd4a0', 0.07, 0.4, D(3, '#ffe0a8', 0.3, -3, 140)),
