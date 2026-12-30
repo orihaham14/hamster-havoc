@@ -13,7 +13,7 @@ srv.listen(0, async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); const rows = [];
   await Promise.all(ids.split(',').map(async (id, i) => {
     const p = await b.newPage({ viewport: { width: W, height: H } }); const row = rows[i] = [];
-    p.on('pageerror', (e) => console.log(id, 'PAGE ERROR', e.message)); p.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/404|fonts|ERR_|ReadPixels|GPU stall/.test(m.text()) && console.log(id, m.text().slice(0, 1200)));
+    let seen = 0; p.on('pageerror', (e) => { if (seen++ < 3) console.log(id, 'PAGE ERROR', e.message); }); p.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/404|fonts|ERR_|ReadPixels|GPU stall/.test(m.text()) && console.log(id, m.text().slice(0, 1200)));
     await p.route(/fonts\.g/, (r) => r.abort()); await p.addInitScript((g) => { localStorage.setItem('hh.graphics', g); }, E.Q || 'high');
     await p.goto(`http://localhost:${srv.address().port}/?debug`); await p.waitForFunction(() => window.HH);
     await p.click('#b-local'); await p.evaluate(([id, seed]) => { const r = Math.random; document.querySelector(`[data-map="${id}"]`).click(); Math.random = () => seed / 2 ** 30; document.querySelector('#b-start').click(); Math.random = r; }, [id, +(E.SEED || 7)]);

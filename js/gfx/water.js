@@ -18,20 +18,6 @@ vec3 mirrored(vec2 w, float high) {
   vec2 q = screen(w); vec3 sky = mix(uSkyLo, uSkyHi, clamp(high / 700.0, 0.0, 1.0));
   return mix(sky, texture(uSrc, clamp(q, vec2(0.001), vec2(0.999))).rgb, smoothstep(1.0, 0.93, q.y));
 }
-/** Smooth flat ground shows what stands on it. */
-vec3 polished(vec2 w, vec3 c) {
-  float rough = texture(uNormal, vUv).b;
-  if (rough >= 0.35 || w.x < 0.0 || w.x > uMap.x || w.y > uMap.y) return c;
-  vec4 g = ground(w); float deep = g.y - 1.0;
-  if (deep <= 0.0 || deep > 40.0 || g.x < -1.0) return c;
-  float slope = abs(ground(w + vec2(5, 0)).y - ground(w - vec2(5, 0)).y);
-  float k = (1.0 - rough / 0.35) * (1.0 - deep / 40.0) * (1.0 - smoothstep(4.0, 10.0, slope)) * (1.0 - texture(uObjects, vUv).a);
-  if (k <= 0.01) return c;
-  vec2 m = vec2(w.x + (noise(w * vec2(0.09, 0.3)) - 0.5) * 3.0, w.y - 2.0 * deep - 1.0); float s = 1.0 + deep * 0.12;
-  vec3 r = (at(m) * 2.0 + at(m + vec2(s, -s)) + at(m + vec2(-s, -s)) + at(m + vec2(0, s * 0.7))) * 0.2;
-  float thing = max(texture(uObjects, screen(m)).a, texture(uObjects, screen(m - vec2(0, s * 2.0))).a);
-  return mix(c, r, k * (0.42 + 0.35 * thing));
-}
 /** Height of the surface line at x. */
 float surface(float x) {
   float t = uTime.x * uWave.y;
@@ -62,6 +48,28 @@ float rings(vec2 w, float d) {
     s += smoothstep(0.07, 0.0, abs(r - age * 0.36)) * (1.0 - age) * (1.0 - age);
   }
   return s;
+}
+/** Smooth flat ground shows what stands on it. */
+vec3 polished(vec2 w, vec3 c) {
+  float rough = texture(uNormal, vUv).b;
+  if (rough >= 0.35 || w.x < 0.0 || w.x > uMap.x || w.y > uMap.y) return c;
+  vec4 g = ground(w); float deep = g.y - 1.0;
+  if (deep <= 0.0 || deep > 40.0 || g.x < -1.0) return c;
+  if (rough < 0.045) { // a puddle: a whole scene squeezed into a little water, broken by drops
+    vec2 n = vec2(noise(vec2(w.x * 0.16, deep * 0.5 + uTime.x * 0.8)), noise(vec2(w.x * 0.11 + 9.0, deep * 0.6 - uTime.x * 0.7))) - 0.5;
+    vec2 m = vec2(w.x + n.x * (1.5 + deep * 0.25), w.y - deep - 1.0 - deep * 3.0 + n.y * 3.0);
+    vec3 r = mix(at(m), mirrored(m - vec2(0, 60.0 + deep * 9.0), 300.0), 0.3) * 0.92 + uSkyLo * 0.05;
+    if (uRain > 0.0) r += (uSkyLo * 0.6 + 0.12) * rings(vec2(w.x * 1.6, w.y), deep * 1.7) * 0.7;
+    r = r * mix(vec3(0.9, 0.95, 1.0), uCol * 1.5 + 0.12, smoothstep(2.0, 18.0, deep)); // muddier the deeper you look
+    return mix(c, r, 0.94) * (0.62 + 0.5 * smoothstep(3.0, 0.0, deep));
+  }
+  float slope = abs(ground(w + vec2(5, 0)).y - ground(w - vec2(5, 0)).y);
+  float k = (1.0 - rough / 0.35) * (1.0 - deep / 40.0) * (1.0 - smoothstep(4.0, 10.0, slope)) * (1.0 - texture(uObjects, vUv).a);
+  if (k <= 0.01) return c;
+  vec2 m = vec2(w.x + (noise(w * vec2(0.09, 0.3)) - 0.5) * 3.0, w.y - 2.0 * deep - 1.0); float s = 1.0 + deep * 0.12;
+  vec3 r = (at(m) * 2.0 + at(m + vec2(s, -s)) + at(m + vec2(-s, -s)) + at(m + vec2(0, s * 0.7))) * 0.2;
+  float thing = max(texture(uObjects, screen(m)).a, texture(uObjects, screen(m - vec2(0, s * 2.0))).a);
+  return mix(c, r, k * (0.42 + 0.35 * thing));
 }
 /** Reflections of lamps, fire and explosions: a broken column of glints under each light. */
 vec3 glints(vec2 w, float d, float top, vec2 n) {

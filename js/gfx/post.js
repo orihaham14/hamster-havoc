@@ -1,7 +1,7 @@
 // Last pass: glow around bright things, exposure and the colours of each map. Draws to the screen.
 import { COMMON, MAX_LIGHTS } from './gl.js';
 import { RULES } from '../sim/rules.js';
-import { GRADES, sudden } from './grades.js';
+import { GRADES, film, sudden } from './grades.js';
 
 // First step down: keeps only what is bright. Averaging by 1 / brightness stops single hot pixels from flickering.
 const BRIGHT = `${COMMON}
@@ -39,7 +39,7 @@ vec3 at(float x, float y) { return texture(uSrc, vUv + vec2(x, y) * uTexel).rgb;
 void main() { o = vec4((at(-0.75, -0.75) + at(0.75, -0.75) + at(-0.75, 0.75) + at(0.75, 0.75)) * 0.25, 1); }`;
 
 const FINAL = `${COMMON}precision mediump sampler3D;
-in vec2 vUv; out vec4 o; uniform sampler2D uSrc, uBloom; uniform sampler3D uLut, uLut2;
+in vec2 vUv; out vec4 o; uniform sampler2D uSrc, uBloom, uObjects; uniform sampler3D uLut, uLut2;
 uniform vec3 uGain; uniform vec4 uFx; // bloom strength, vignette, sharpening, how far into the second mood
 void main() {
   vec3 c = texture(uSrc, vUv).rgb;
@@ -53,6 +53,7 @@ void main() {
   if (m > 0.8) { float t = 0.8 + 0.2 * (1.0 - exp((0.8 - m) * 5.0)); vec3 each = mix(c, 0.8 + 0.2 * (1.0 - exp((0.8 - c) * 5.0)), step(0.8, c)); c = mix(c * (t / m), each, smoothstep(1.0, 2.2, m)); c = mix(c, vec3(t), smoothstep(3.5, 12.0, m) * 0.7); }
   vec3 q = sqrt(clamp(c, 0.0, 1.0)) * ((LUT - 1.0) / LUT) + 0.5 / LUT; // the tables are looked up by square root of the light
   vec3 g = texture(uLut, q).rgb; if (uFx.w > 0.0) g = mix(g, texture(uLut2, q).rgb, uFx.w);
+  g = mix(g, toSrgb(min(c, 1.0)), texture(uObjects, vUv).a * 0.72); // hamsters keep their own cheerful colours
   vec2 v = (vUv - 0.5) * vec2(1.45, 1.25); g *= 1.0 - (uFx.y + uFx.w * 0.2) * smoothstep(0.25, 1.0, dot(v, v));
   vec2 px = gl_FragCoord.xy + fract(uTime.x * 7.13) * 61.0; // fine film grain, hides banding
   o = vec4(g + (hash(px) - 0.5) / 255.0, 1);
@@ -84,7 +85,7 @@ export class Post {
     this.chain = []; this.grade = GRADES.meadow; this.mood = this.flash = this.wait = 0; this.usual = -1;
   }
   setMap(R) {
-    const { gl, kit } = R; this.grade = GRADES[R.mapId] || GRADES.meadow; this.mood = this.flash = this.wait = 0; this.usual = -1;
+    const { gl, kit } = R; this.grade = film(GRADES[R.mapId] || GRADES.meadow, R.war.mute); this.mood = this.flash = this.wait = 0; this.usual = -1;
     for (const t of this.luts || []) kit.free(t);
     this.luts = [this.grade, sudden(this.grade)].map((g) => {
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, t); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA8, N, N, N); gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, N, N, N, gl.RGBA, gl.UNSIGNED_BYTE, bake(g));
@@ -123,7 +124,7 @@ export class Post {
 
     if (R.sim.s.round >= RULES.suddenRound) this.mood = Math.min(1, this.mood + Math.min(0.05, R.dt || 0) / 5);
     const f = this.burst(R); const e = g.exp * (1 - 0.07 * this.mood);
-    p = this.p; kit.begin(p, null); kit.bind(p, 'uSrc', src.tex[0]); kit.bind(p, 'uBloom', chain[0].tex[0]);
+    p = this.p; kit.begin(p, null); kit.bind(p, 'uSrc', src.tex[0]); kit.bind(p, 'uBloom', chain[0].tex[0]); kit.bind(p, 'uObjects', R.objects);
     ['uLut', 'uLut2'].forEach((name, i) => { const n = p.units++; gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_3D, this.luts[i].t); gl.uniform1i(p.u[name], n); });
     gl.uniform3f(p.u.uGain, e * (1 + g.temp * 0.6 + g.tint * 0.3 + f * 0.09), e * (1 - g.tint * 0.5 + f * 0.05), e * (1 - g.temp * 0.6 + g.tint * 0.3));
     const small = R.quality === 3 && R.w < R.cv.clientWidth * Math.min(devicePixelRatio || 1, 2) * 0.93;

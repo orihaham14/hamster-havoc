@@ -1,7 +1,7 @@
 // Draws the game world with WebGL2. View (js/view.js) paints characters and props on ordinary canvases,
 // and this puts them together with the ground, light, water, air and colour. The order of a frame:
-//   backdrop -> materials (R.g) -> lighting -> particles -> water -> atmosphere -> post -> screen
-import { GLKit, COMMON, MAX_LIGHTS } from './gl.js';
+//   scenery -> materials (R.g) -> lighting -> particles -> water -> atmosphere -> post -> screen
+import { GLKit, MAX_LIGHTS } from './gl.js';
 import { Field } from './field.js';
 import { LOOKS } from './looks.js';
 import { Materials } from './materials.js';
@@ -10,14 +10,9 @@ import { Particles } from './particles.js';
 import { Water } from './water.js';
 import { Atmosphere } from './atmosphere.js';
 import { Post } from './post.js';
+import { Scenery } from './scenery.js';
+import { WAR } from './war.js';
 
-const BACKDROP = `${COMMON}
-in vec2 vUv; out vec4 o; uniform sampler2D uSky0, uSky1, uSky2, uScene; uniform vec4 uAt[3];
-vec4 sky(sampler2D t, vec4 r) { return texture(t, (vUv - r.xy) / r.zw); }
-void main() {
-  vec3 c = sky(uSky0, uAt[0]).rgb; vec4 a = sky(uSky1, uAt[1]); c = c * (1.0 - a.a) + a.rgb; a = sky(uSky2, uAt[2]); c = c * (1.0 - a.a) + a.rgb;
-  a = texture(uScene, vUv); o = vec4(c * (1.0 - a.a) + a.rgb, a.a);
-}`;
 /** Most pixels drawn at each quality. */
 const PIXELS = [0, 0.8e6, 1.4e6, 2.4e6];
 export const lin = (h) => [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
@@ -36,21 +31,21 @@ export class Renderer {
     // Tablets may take the graphics memory away while the game is in the background.
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.restored = true; });
     this.ubo = gl.createBuffer(); this.data = new Float32Array(9 * 4 + MAX_LIGHTS * 8); gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferData(gl.UNIFORM_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
-    this.backdrop = this.kit.program(BACKDROP); this.count = 0;
-    this.materials = new Materials(this); this.lighting = new Lighting(this); this.particles = new Particles(this); this.water = new Water(this); this.atmosphere = new Atmosphere(this); this.post = new Post(this);
-    this.passes = [this.materials, this.lighting, this.particles, this.water, this.atmosphere, this.post];
+    this.count = 0;
+    this.materials = new Materials(this); this.lighting = new Lighting(this); this.particles = new Particles(this); this.water = new Water(this); this.atmosphere = new Atmosphere(this); this.post = new Post(this); this.scenery = new Scenery(this);
+    this.passes = [this.materials, this.lighting, this.particles, this.water, this.atmosphere, this.post, this.scenery];
   }
 
   /** A new match. `fresh` is the ground before anything was blown up. */
-  setMap({ id, map, colors, sim, fresh, land, sky }) {
-    const { kit } = this; const T = sim.T; this.mapId = id; this.map = map; this.colors = colors; this.sim = sim; this.look = LOOKS[id] || LOOKS.meadow; this.waterCol = lin(colors.water); this.land = land;
-    for (const t of [this.paint, this.ids, this.field, ...(this.sky || [])]) kit.free(t);
+  setMap({ id, map, colors, sim, fresh, land }) {
+    const { kit } = this; const T = sim.T; const war = this.war = WAR[id] || WAR.meadow; this.mapId = id; this.map = map; this.sim = sim; this.seed = sim.cfg.seed;
+    // The war changes the colours of what grows, the water, the sky and the light.
+    this.colors = { ...colors, top: war.top[0], top2: war.top[1], sky: war.sky, water: war.water || colors.water }; this.look = { ...(LOOKS[id] || LOOKS.meadow), ...war.look }; this.waterCol = lin(this.colors.water); this.land = land;
+    for (const t of [this.paint, this.ids, this.field]) kit.free(t);
     this.cells = new Field(T, fresh);
     this.ids = kit.texture({ w: T.w, h: T.h, format: 'r8ui', data: T.mask });
     this.field = kit.texture({ w: this.cells.w, h: this.cells.h, data: this.cells.data });
     this.paint = kit.texture({ w: T.w, h: T.h, mips: true }); for (const t of land.tiles) this.sendCanvas(this.paint, t.cv, t.x, t.y, false); this.mip();
-    this.sky = sky.map((cv) => { const t = kit.texture({ w: cv.width, h: cv.height }); this.sendCanvas(t, cv, 0, 0, true); return t; });
-    this.shapes = [];
     for (const p of this.passes) p.setMap(this);
   }
   /** Copies a canvas into a texture, with premultiplied alpha. */
@@ -105,14 +100,14 @@ export class Renderer {
   }
   /** `back` and `front` are canvases the size of the screen; `skyAt` places the three far layers as [x, y, w, h] in uv. */
   draw(view, back, front, skyAt) {
-    const { gl, kit, data } = this; const s = view.sim.s; const l = this.look; const T = view.sim.T;
+    const { gl, data } = this; const s = view.sim.s; const l = this.look; const T = view.sim.T;
     if (this.dirty) { this.dirty = false; this.mip(); }
     const n = Math.hypot(...l.sun); const c = lin(l.sunCol); const wind = Math.max(-1, Math.min(1, (view.sim.wind || 0) / 10));
     data.set([...this.box, this.w, this.h, 1 / this.w, 1 / this.h, T.w, T.h, s.water, this.w / this.box[2], this.time % 3600, this.dt, wind, this.quality, l.sun[0] / n, l.sun[1] / n, l.sun[2] / n, l.power, ...c, l.shade, ...lin(l.sky), 0, ...lin(l.ground), 0, this.count, 0, 0, 0]);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data);
     this.upload('scene', back); this.upload('objects', front);
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
-    const p = this.backdrop; kit.begin(p, this.back); this.sky.forEach((t, i) => kit.bind(p, `uSky${i}`, t)); kit.bind(p, 'uScene', this.scene); gl.uniform4fv(p.u.uAt, skyAt.flat()); kit.fill();
+    this.scenery.render(this, this.back, skyAt);
     this.materials.render(this, this.g);
     this.lighting.render(this, this.a);
     this.particles.render(this, this.a); gl.disable(gl.BLEND);

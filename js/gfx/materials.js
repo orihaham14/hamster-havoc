@@ -14,6 +14,8 @@ uniform sampler2D uTable;               // see matmap.js
 uniform vec4 uTop, uTop2;               // top layer colour, thickness; its shade colour, surface
 uniform vec4 uDeep;                     // rock surface, depth it starts at, its scale, stones
 uniform vec4 uWall;                     // back wall colour, roughness of the top layer
+uniform vec4 uWar;                      // lost colour, mud on floors, puddles, how much is worn
+uniform vec3 uMud;
 uniform vec3 uFeel;                     // damp edges, rain, fresh snow
 
 /** One surface at a spot. The coarse second reading hides the tiling. */
@@ -33,6 +35,7 @@ void backWall(vec2 w, float d, bool two, out vec3 col, out vec2 n, out float ao)
   n = (b.xy * 2.0 - 1.0) * 0.55; ao = b.a * (0.85 - rim * 0.45);
 }
 
+float hotPaint(float g) { return step(0.02, g); }
 void main() {
   vec2 w = world(vUv); if (w.y < uMap.y + 200.0) w.y = min(w.y, uMap.y - 2.0); // the ground goes on below the map
   vec2 uv = w / uMap.xy;
@@ -63,6 +66,12 @@ void main() {
   if (id == 0u) { layer = 5.0; rough = 0.5; metal = 0.0; scale = 120.0; glow.a = 0.0; }
 
   vec3 col = toLinear(clamp(p.rgb / p.a, 0.0, 1.0));
+  // War takes the colour out of everything, scratches it and leaves bullet marks.
+  if (hotPaint(glow.a) < 0.5) {
+    col = mix(col, luma(col) * vec3(1.05, 0.98, 0.88), uWar.x * (id == 1u ? 0.75 : 1.0));
+    vec2 gw = mat2(0.8, 0.6, -0.6, 0.8) * w; gw += (noise(gw * 0.05) - 0.5) * 26.0; float grime = smoothstep(0.3, 0.8, noise(gw * 0.021 + 7.0) * 0.55 + noise(gw * 0.057) * 0.27 + noise(gw * 0.17) * 0.18); col *= 1.0 - 0.5 * uWar.w * grime * (id == 1u ? 0.4 : 1.0);
+    if (two && id != 1u) { vec2 q = w / 23.0, c = floor(q); float h = hash(c); if (h > 0.8) { vec2 e = fract(q) - 0.3 - 0.4 * vec2(hash(c + 3.0), hash(c + 9.0)); float r = length(e) * 23.0, big = 1.2 + (h - 0.8) * 9.0; col *= 1.0 - 0.8 * smoothstep(big, big - 1.0, r); col *= 1.0 + 0.5 * smoothstep(1.3, 0.0, abs(r - big - 0.7)) * step(e.y, 0.1); } }
+  }
   float soilLike = id == 1u ? 1.0 : 0.0;
   float fresh = smoothstep(5.0, 22.0, was - depth) * step(0.5, was);
 
@@ -123,6 +132,26 @@ void main() {
     col *= (1.0 - 0.1 * wet) * (1.0 - 0.22 * up * wet) * (1.0 - 0.3 * pool);
     rough = mix(rough * (1.0 - 0.35 * wet), 0.16, up * wet); rough = mix(rough, 0.05, pool); n = mix(n, vec2(0, -0.12), pool * 0.8);
   }
+  // Mud, trodden over every level floor, and water standing in its hollows.
+  float level = smoothstep(0.55, 0.9, -out_.y) + smoothstep(9.0, 13.0, depth);
+  if (uWar.y > 0.0 && depth < 30.0) {
+    float lump = noise(w * vec2(0.09, 0.16)), run = noise(vec2(w.x * 0.017, 5.0)), deepMud = (id == 1u ? 22.0 : 6.5) * uWar.y * smoothstep(0.24, 0.6, run) + lump * 3.0 * uWar.y;
+    float mud = clamp((deepMud - depth) / 2.0 + (lump - 0.5) * 1.6, 0.0, 1.0) * min(level, 1.0) * (id == 1u ? smoothstep(0.22, 0.4, noise(vec2(w.x * 0.03, 40.0))) : 1.0) * (1.0 - hotPaint(glow.a));
+    if (mud > 0.0) {
+      vec4 ma, mb; surface(w * vec2(1.0, 1.7) + 23.0, 0.0, 105.0, two, ma, mb); vec2 mn = mb.xy * 2.0 - 1.0;
+      col = mix(col, uMud * (0.62 + (ma.r - 0.5) * 1.3 + ma.a * 0.45), mud); bump = mix(bump, mn * 1.25, mud); n = mix(n, out_ * bev * bev * 0.6 + mn, mud);
+      rough = mix(rough, clamp(0.5 - ma.a * 0.32, 0.2, 1.0), mud); metal *= 1.0 - mud; ao = mix(ao, mb.a, mud); top *= 1.0 - mud;
+    }
+  }
+  if (uWar.z > 0.0 && depth < 27.0 && depth > 1.0) {
+    float cell = w.x / 118.0, c = floor(cell), h = hash(vec2(c, 17.0)), wide = 0.27 + 0.22 * h, u = (fract(cell) - 0.5) / wide;
+    float edge = (1.0 - u * u) * (id == 1u ? 21.0 : 7.0) + (noise(vec2(w.x * 0.11, 2.0)) - 0.5) * 3.0;
+    if (hash(vec2(c, 29.0)) < uWar.z * 0.72 && abs(u) < 1.0 && glow.a < 0.02) {
+      float hereFlat = 1.0 - smoothstep(3.0, 6.5, abs(ground(w + vec2(7, 0)).y - ground(w - vec2(7, 0)).y));
+      float pool = clamp((edge - depth) / 1.6, 0.0, 1.0) * smoothstep(1.0, 2.6, depth) * hereFlat;
+      col = mix(col * (1.0 - 0.45 * hereFlat * clamp((edge + 5.0 - depth) / 4.0, 0.0, 1.0)), uMud * 0.13, pool); rough = mix(rough, 0.02, pool); metal *= 1.0 - pool; n = mix(n, vec2(0, -0.1), pool);
+    }
+  }
   if (uFeel.z > 0.0 && depth < 14.0) {
     float s = clamp((3.0 + 7.0 * noise(vec2(w.x * 0.07, 1.0)) - depth) / 2.5 + 0.5, 0.0, 1.0) * (1.0 - fresh);
     col = mix(col, vec3(0.76, 0.83, 0.93), s); rough = mix(rough, 0.65, s); metal *= 1.0 - s; n.y += s * 0.1;
@@ -156,7 +185,7 @@ export class Materials {
     this.feel = [g.damp, snows ? 0 : rain, snows ? rain : 0];
     gl.useProgram(this.p.p); // uniforms that only change with the map
     const { u } = this.p; gl.uniform4fv(u.uTop, this.top); gl.uniform4fv(u.uTop2, this.top2);
-    gl.uniform4f(u.uDeep, g.deep, g.at, SCALE[g.deep], g.stones); gl.uniform4f(u.uWall, ...this.wall, g.top === SNOW ? 0.7 : g.rough); gl.uniform3fv(u.uFeel, this.feel);
+    gl.uniform4f(u.uDeep, g.deep, g.at, SCALE[g.deep], g.stones); gl.uniform4f(u.uWall, ...this.wall, g.top === SNOW ? 0.7 : g.rough); gl.uniform3fv(u.uFeel, this.feel); const { war } = R; gl.uniform4f(u.uWar, war.fade, war.mudness, war.pool, 1); gl.uniform3fv(u.uMud, lin(war.mud));
   }
   resize() {}
   /** Fills R.g (three textures, see the outputs above). */

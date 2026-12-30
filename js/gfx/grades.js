@@ -40,3 +40,5 @@ export const GRADES = {
 };
 /** The same map once sudden death has begun: harder, redder, closing in. */
 export const sudden = (g) => ({ ...g, exp: g.exp * 0.93, dark: [g.dark[0] + 0.05, g.dark[1] - 0.03, g.dark[2] + 0.012], light: [g.light[0] + 0.045, g.light[1] - 0.016, g.light[2] - 0.06], sat: g.sat * 0.94, con: g.con + 0.18, vig: g.vig + 0.22 });
+/** War film: thinner colour, colder shadows, warmer lights, harder contrast. */
+export const film = (g, mute = 0) => ({ ...g, sat: g.sat * (0.8 - mute), vib: g.vib * 0.4, con: g.con + 0.14, vig: g.vig + 0.12, dark: [g.dark[0] - 0.012, g.dark[1] + 0.002, g.dark[2] + 0.014], light: [g.light[0] + 0.012, g.light[1] + 0.004, g.light[2] - 0.014] });
